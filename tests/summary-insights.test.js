@@ -138,3 +138,17 @@ describe('mese in corso: giorni trascorsi e proiezione', () => {
     else assert.equal(i.projection, null);
   });
 });
+
+describe('andamento mensile: 12 mesi', () => {
+  it('monthlyTrend ha 12 mesi fino al mese di riferimento, riempiti a zero', async () => {
+    const id = other.user.id;
+    await tx(id, { cents: 7777, on: '2025-02-10', note: 'undici mesi prima' });
+    const body = (await other.get('/api/summary/overview?anchor=2026-01-15')).body;
+    const months = body.monthlyTrend.map((m) => m.month);
+    assert.equal(months.length, 12);
+    assert.equal(months[0], '2025-02');
+    assert.equal(months[11], '2026-01');
+    assert.equal(body.monthlyTrend[0].expense, 77.77);
+    assert.equal(body.monthlyTrend[5].expense, 0);
+  });
+});

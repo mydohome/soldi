@@ -1459,3 +1459,19 @@ code.block {
 .ticks i { flex: 1 1 0; min-width: 2px; height: 6px; border-radius: 2px; background: var(--line); }
 .ticks i.done { background: var(--ink-faint); opacity: 0.6; }
 .ticks i.now { background: var(--brand); }
+
+/* Andamento mensile: una colonna per mese, ben separata dalle altre. */
+.month-bars .band { fill: var(--bg-sunken); opacity: 0.7; transition: opacity 0.15s ease; }
+.month-bars .band.now { fill: color-mix(in srgb, var(--brand) 10%, var(--bg-sunken)); opacity: 1; }
+.month-bars .bar-col:hover .band { opacity: 1; }
+.trend-head { cursor: pointer; border-radius: 10px; -webkit-tap-highlight-color: transparent; }
+.trend-head:focus-visible { outline: 2px solid var(--brand); outline-offset: 4px; }
+.trend-more { display: inline-flex; align-items: center; gap: 2px; flex: none; font-size: 0.8rem; font-weight: 600; color: var(--brand); white-space: nowrap; }
+.trend-more svg { width: 14px; height: 14px; }
+.trend-head:hover .trend-more { text-decoration: underline; }
+.trend-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.trend-modal-head h2 { margin: 0; }
+.trend-totals { display: flex; gap: 8px 20px; flex-wrap: wrap; margin-bottom: 12px; }
+.trend-totals div { display: grid; gap: 2px; }
+.trend-totals span { font-size: 0.74rem; color: var(--ink-faint); }
+.trend-totals strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; }

@@ -147,6 +147,87 @@ export function bars(series, { width = 640, height = 200, avgExpense = null, lab
     </svg>`;
 }
 
+// Rettangolo con soli angoli superiori arrotondati.
+const topRounded = (x, y, w, h, r0) => {
+  if (h <= 0) return '';
+  const r = Math.max(0, Math.min(r0, w / 2, h));
+  return `M${x},${y + h} L${x},${y + r} Q${x},${y} ${x + r},${y} L${x + w - r},${y} Q${x + w},${y} ${x + w},${y + r} L${x + w},${y + h} Z`;
+};
+
+/**
+ * Entrate e uscite per mese, una «colonna» per mese ben separata dalle altre.
+ * series: [{ label, name?, income, expense, month? }] (dal più vecchio al più recente).
+ * Le cifre stanno dentro le barre quando c'è spazio (di solito fino a 6 mesi), altrimenti sopra.
+ */
+export function monthBars(series, { width = 380, height = 260, avg = null } = {}) {
+  const n = series.length || 1;
+  const withNet = n <= 6;
+  const pad = { top: n > 6 ? 42 : 30, right: 2, bottom: withNet ? 50 : 32, left: 2 };
+  const iw = width - pad.left - pad.right;
+  const ih = height - pad.top - pad.bottom;
+  const slot = iw / n;
+  const inset = n <= 6 ? 4 : 2;
+  const band = slot - inset * 2;
+  const barW = Math.min(56, band * 0.36);
+  const gapB = n <= 6 ? 4 : 2;
+  const max = Math.max(1, ...series.map((d) => Math.max(d.income, d.expense)));
+  const inside = barW >= 30; // le cifre dentro le barre
+  const full = barW >= 42; // …in euro interi; altrimenti in k€
+  const vertical = !inside && n > 6; // sopra le barre ruotate se non c'è spazio in larghezza
+
+  const label = (cx, y, h, v, color) => {
+    if (!(v > 0)) return '';
+    const txt = full ? fmtEur0(v) : fmtK(v);
+    if (inside && h >= 24) {
+      return `<text x="${cx}" y="${y + 16}" text-anchor="middle" fill="#fff" font-size="${full ? 11 : 10}" font-weight="600">${txt}</text>`;
+    }
+    if (vertical) {
+      return `<text transform="translate(${cx + 3},${y - 5}) rotate(-90)" text-anchor="start" fill="${color}" font-size="9.5" font-weight="600">${fmtK(v)}</text>`;
+    }
+    return `<text x="${cx}" y="${Math.max(10, y - 5)}" text-anchor="middle" fill="${color}" font-size="${inside ? 10 : 9.5}" font-weight="600">${inside ? txt : fmtK(v)}</text>`;
+  };
+
+  const cols = series
+    .map((d, i) => {
+      const bx = pad.left + i * slot + inset;
+      const cx = bx + band / 2;
+      const base = pad.top + ih;
+      const ih1 = (d.income / max) * ih;
+      const eh1 = (d.expense / max) * ih;
+      const x1 = cx - gapB / 2 - barW;
+      const x2 = cx + gapB / 2;
+      const net = (d.income || 0) - (d.expense || 0);
+      const netFmt = (net >= 0 ? '+' : '') + fmtEur(net);
+      const empty = !(d.income > 0 || d.expense > 0);
+      const isLast = i === n - 1;
+      const name = n <= 3 ? d.name || d.label : d.label;
+      const title = `${escapeHtml(d.name || d.label)}: entrate ${fmtEur(d.income)} · uscite ${fmtEur(d.expense)} · saldo ${netFmt}${d.month ? ' (clicca per aprire il mese)' : ''}`;
+      return `
+        <g class="bar-col" ${d.month ? `data-month="${d.month}" style="cursor:pointer;"` : ''}>
+          <title>${title}</title>
+          <rect class="band${isLast ? ' now' : ''}" x="${bx}" y="${pad.top - 14}" width="${band}" height="${height - pad.top + 8}" rx="10"></rect>
+          ${empty ? '' : `<path d="${topRounded(x1, base - ih1, barW, ih1, 6)}" fill="var(--income)"></path><path d="${topRounded(x2, base - eh1, barW, eh1, 6)}" fill="var(--expense)"></path>`}
+          ${empty ? (n > 6 ? '' : `<text x="${cx}" y="${pad.top + ih / 2}" text-anchor="middle" fill="var(--ink-faint)" font-size="10">nessun movimento</text>`) : label(x1 + barW / 2, base - ih1, ih1, d.income, 'var(--income)') + label(x2 + barW / 2, base - eh1, eh1, d.expense, 'var(--expense)')}
+          <text x="${cx}" y="${height - (withNet ? 24 : 10)}" text-anchor="middle" fill="var(--ink)" font-size="${n <= 3 ? 12.5 : 11.5}" font-weight="600">${escapeHtml(name)}</text>
+          ${withNet && !empty ? `<text x="${cx}" y="${height - 9}" text-anchor="middle" fill="${net >= 0 ? 'var(--income)' : 'var(--expense)'}" font-size="10.5" font-weight="500">${net >= 0 ? '+' : '−'}${fmtEur0(Math.abs(net))}</text>` : ''}
+        </g>`;
+    })
+    .join('');
+
+  let avgLine = '';
+  if (avg != null && avg > 0 && avg <= max) {
+    const y = pad.top + ih - (avg / max) * ih;
+    avgLine = `<line x1="${pad.left}" y1="${y}" x2="${width - pad.right}" y2="${y}" stroke="var(--ink-faint)" stroke-width="1" stroke-dasharray="4 4" opacity="0.8"><title>Media uscite ${fmtEur(avg)}</title></line>`;
+  }
+
+  return `
+    <svg class="bars month-bars" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet"
+         role="img" aria-label="Andamento mensile di entrate e uscite">
+      ${cols}
+      ${avgLine}
+    </svg>`;
+}
+
 /**
  * Budget bars: planned (outline) vs actual (filled) per month.
  * series: [{ label, planned, actual }]
