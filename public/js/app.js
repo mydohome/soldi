@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { donut, bars, budgetBars, spark, fmtEur, escapeHtml } from './charts.js';
+import { donut, bars, budgetBars, spark, fmtEur, fmtEur0, escapeHtml } from './charts.js';
 import { icons, logoMark } from './icons.js';
 import { initPayments } from './payments.js';
 
@@ -405,6 +405,8 @@ async function viewDashboard(main) {
   main.innerHTML = '';
 
   const isClassic = state.dashUI === 'classic';
+  // Su telefono il grafico si disegna più stretto, così le etichette restano leggibili.
+  const narrow = window.matchMedia('(max-width: 640px)').matches;
 
   // Helper row formatters
   const catRowClassic = (c) =>
@@ -449,10 +451,10 @@ async function viewDashboard(main) {
       <div class="hero ${block.net >= 0 ? 'pos' : 'neg'}">
         <div class="hero-bg" aria-hidden="true">${icons.wave}</div>
         <span class="hero-label">Saldo ${p === 'day' ? 'del giorno' : p === 'week' ? 'della settimana' : 'del mese'}</span>
-        <span class="hero-value">${fmtEur(block.net)}</span>
+        <span class="hero-value">${fmtEur0(block.net)}</span>
         <div class="hero-chips">
-          <span class="hero-chip up drill-chip" data-drill="income" role="button" tabindex="0" title="Vedi movimenti entrate" style="cursor:pointer">${icons.arrowUp}Entrate ${fmtEur(block.income)}</span>
-          <span class="hero-chip down drill-chip" data-drill="expense" role="button" tabindex="0" title="Vedi movimenti uscite" style="cursor:pointer">${icons.arrowDown}Uscite ${fmtEur(block.expense)}</span>
+          <span class="hero-chip up drill-chip" data-drill="income" role="button" tabindex="0" title="Vedi movimenti entrate" style="cursor:pointer">${icons.arrowUp}Entrate ${fmtEur0(block.income)}</span>
+          <span class="hero-chip down drill-chip" data-drill="expense" role="button" tabindex="0" title="Vedi movimenti uscite" style="cursor:pointer">${icons.arrowDown}Uscite ${fmtEur0(block.expense)}</span>
         </div>
       </div>
 
@@ -461,13 +463,13 @@ async function viewDashboard(main) {
       <div class="grid cols-2" style="margin-top:16px" id="kpi-grid">
         <div class="card stat income drill" data-drill="income" role="button" tabindex="0">
           <div class="stat-head"><span class="stat-ico">${icons.arrowUp}</span><span class="label">Entrate</span></div>
-          <span class="value">${fmtEur(block.income)}</span>
+          <span class="value">${fmtEur0(block.income)}</span>
           ${statSplit(block, 'income')}
           <div class="spark">${spark(trend.map((t) => t.income), { color: 'var(--income)' })}</div>
         </div>
         <div class="card stat expense drill" data-drill="expense" role="button" tabindex="0">
           <div class="stat-head"><span class="stat-ico">${icons.arrowDown}</span><span class="label">Uscite</span></div>
-          <span class="value">${fmtEur(block.expense)}</span>
+          <span class="value">${fmtEur0(block.expense)}</span>
           ${statSplit(block, 'expense')}
           <div class="spark">${spark(trend.map((t) => t.expense), { color: 'var(--expense)' })}</div>
         </div>
@@ -496,9 +498,9 @@ async function viewDashboard(main) {
         </div>
         <div class="card card-pad chart-card">
           <h3>Andamento</h3>
-          <p class="hint">${p === 'month' ? 'Ultimi 6 mesi' : 'Ultimi 30 giorni'} · <span style="color:var(--income)">entrate</span> / <span style="color:var(--expense)">uscite</span></p>
+          <p class="hint">${p === 'month' ? 'Ultimi 6 mesi' : 'Ultimi 30 giorni'} · <span style="color:var(--income)">entrate</span> / <span style="color:var(--expense)">uscite</span>${trendAvg > 0 ? ` · linea tratteggiata: media uscite ${fmtEur0(trendAvg)}` : ''}</p>
           ${insightTilesClassic(data.insights, data.month)}
-          ${bars(trend, { avgExpense: trendAvg })}
+          ${bars(trend, { avgExpense: trendAvg, ...(narrow ? { width: 340, height: 240 } : { width: 380, height: 230 }) })}
           ${fixedShareBlock(data.insights)}
         </div>
       </div>
@@ -570,11 +572,11 @@ async function viewDashboard(main) {
           <button type="button" class="hero-action-btn" id="hero-quick-add">${icons.plus} <span>Nuovo</span></button>
         </div>
         <div class="hero-main-row">
-          <span class="hero-value">${fmtEur(block.net)}</span>
+          <span class="hero-value">${fmtEur0(block.net)}</span>
         </div>
         <div class="hero-chips">
-          <span class="hero-chip up drill-chip" data-drill="income" role="button" tabindex="0" title="Vedi movimenti entrate">${icons.arrowUp}Entrate: <strong>${fmtEur(block.income)}</strong></span>
-          <span class="hero-chip down drill-chip" data-drill="expense" role="button" tabindex="0" title="Vedi movimenti uscite">${icons.arrowDown}Uscite: <strong>${fmtEur(block.expense)}</strong></span>
+          <span class="hero-chip up drill-chip" data-drill="income" role="button" tabindex="0" title="Vedi movimenti entrate">${icons.arrowUp}Entrate: <strong>${fmtEur0(block.income)}</strong></span>
+          <span class="hero-chip down drill-chip" data-drill="expense" role="button" tabindex="0" title="Vedi movimenti uscite">${icons.arrowDown}Uscite: <strong>${fmtEur0(block.expense)}</strong></span>
           ${block.income > 0 ? `<span class="hero-chip neutral" title="Rapporto entrate/uscite">${icons.trend} Risparmio: <strong>${Math.round((block.net / block.income) * 100)}%</strong></span>` : ''}
         </div>
       </div>
@@ -614,10 +616,10 @@ async function viewDashboard(main) {
           <div class="card-head-flex">
             <div>
               <h3>Andamento</h3>
-              <p class="hint">${p === 'month' ? 'Ultimi 6 mesi' : 'Ultimi 30 giorni'} · <span style="color:var(--income)">entrate</span> / <span style="color:var(--expense)">uscite</span> · clicca sul mese per navigare</p>
+              <p class="hint">${p === 'month' ? 'Ultimi 6 mesi' : 'Ultimi 30 giorni'} · <span style="color:var(--income)">entrate</span> / <span style="color:var(--expense)">uscite</span> · clicca sul mese per navigare${trendAvg > 0 ? ` · linea tratteggiata: media uscite ${fmtEur0(trendAvg)}` : ''}</p>
             </div>
           </div>
-          ${bars(trend, { avgExpense: trendAvg })}
+          ${bars(trend, { avgExpense: trendAvg, ...(narrow ? { width: 340, height: 240 } : { width: 380, height: 230 }) })}
         </div>
       </div>
 
