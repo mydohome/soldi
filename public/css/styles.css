@@ -1460,10 +1460,31 @@ code.block {
 .ticks i.done { background: var(--ink-faint); opacity: 0.6; }
 .ticks i.now { background: var(--brand); }
 
-/* Andamento mensile: una colonna per mese, ben separata dalle altre. */
-.month-bars .band { fill: var(--bg-sunken); opacity: 0.7; transition: opacity 0.15s ease; }
-.month-bars .band.now { fill: color-mix(in srgb, var(--brand) 10%, var(--bg-sunken)); opacity: 1; }
-.month-bars .bar-col:hover .band { opacity: 1; }
+/* Andamento: righe per mese nella card, colonne sottili nel pop-up. */
+.trend-rows { display: grid; }
+.trend-row {
+  display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; gap: 12px; align-items: center;
+  padding: 10px 6px; margin: 0 -6px; border-top: 1px solid var(--line); border-radius: 8px; cursor: pointer;
+  transition: background-color 0.15s ease; -webkit-tap-highlight-color: transparent;
+}
+.trend-row:first-child { border-top: 0; }
+.trend-row:hover { background: var(--bg-sunken); }
+.trend-row:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.tr-name { font-size: 0.875rem; font-weight: 600; line-height: 1.25; }
+.tr-name small { display: block; font-size: 0.72rem; font-weight: 400; color: var(--ink-faint); }
+.tr-bars { display: grid; gap: 4px; min-width: 0; }
+.tr-bar { display: flex; align-items: center; gap: 6px; min-width: 0; height: 12px; }
+.tr-bar .b { display: block; height: 10px; border-radius: 2px 5px 5px 2px; flex: none; }
+.tr-bar .b.in { background: var(--income); }
+.tr-bar .b.out { background: var(--expense); }
+.tr-bar em { font-style: normal; font-size: 0.72rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tr-empty { font-size: 0.78rem; color: var(--ink-faint); }
+.tr-net { font-size: 0.875rem; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tr-net.pos { color: var(--income); }
+.tr-net.neg { color: var(--expense); }
+.month-bars .grid-line { stroke: var(--line); stroke-width: 1; }
+.month-bars .hit { fill: transparent; }
+.month-bars .bar-col:hover .hit { fill: var(--bg-sunken); opacity: 0.6; }
 .trend-head { cursor: pointer; border-radius: 10px; -webkit-tap-highlight-color: transparent; }
 .trend-head:focus-visible { outline: 2px solid var(--brand); outline-offset: 4px; }
 .trend-more { display: inline-flex; align-items: center; gap: 2px; flex: none; font-size: 0.8rem; font-weight: 600; color: var(--brand); white-space: nowrap; }

@@ -416,7 +416,7 @@ async function viewDashboard(main) {
       ${monthMode ? `<span class="trend-more">6 e 12 mesi${icons.chevronR}</span>` : ''}
     </div>`;
   const trendChart = monthMode
-    ? monthBars(trendShown, { avg: trendAvg, ...(narrow ? { width: 340, height: 250 } : { width: 380, height: 270 }) })
+    ? trendRowsHtml(trendShown)
     : bars(trend, { avgExpense: trendAvg, ...(narrow ? { width: 340, height: 240 } : { width: 380, height: 230 }) });
 
   main.innerHTML = '';
@@ -780,6 +780,14 @@ async function viewDashboard(main) {
   };
   main.querySelectorAll('.bar-col[data-month]').forEach((col) => col.addEventListener('click', () => goMonth(col.dataset.month)));
   const openTrend = () => openTrendModal(trend, goMonth);
+  main.querySelectorAll('.trend-row[data-month]').forEach((row) =>
+    row.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        goMonth(row.dataset.month);
+      }
+    })
+  );
   const trendHeadEl = main.querySelector('#trend-head');
   trendHeadEl?.addEventListener('click', openTrend);
   trendHeadEl?.addEventListener('keydown', (e) => {
@@ -808,6 +816,34 @@ async function viewDashboard(main) {
       ? emptyState('Nessun movimento in questo periodo.')
       : transactions.map(txRow).join('');
   bindTxRows(recent, () => viewDashboard(main));
+}
+
+/**
+ * Card «Andamento» (ultimi 3 mesi): una riga per mese con due barre sottili (entrate, uscite),
+ * la cifra in coda alla barra e il saldo a destra. Le cifre non vengono mai tagliate.
+ */
+function trendRowsHtml(series) {
+  const max = Math.max(1, ...series.map((d) => Math.max(d.income, d.expense)));
+  const cur = today().slice(0, 7);
+  const w = (v) => (v > 0 ? Math.max(1.5, (v / max) * 62) : 0);
+  const rows = series
+    .map((d) => {
+      const net = d.income - d.expense;
+      const empty = !(d.income > 0 || d.expense > 0);
+      return `
+        <div class="trend-row bar-col" data-month="${d.month}" role="button" tabindex="0" title="Apri ${escapeHtml(d.name)}">
+          <div class="tr-name">${escapeHtml(d.name)}${d.month === cur ? '<small>in corso</small>' : ''}</div>
+          <div class="tr-bars">${
+            empty
+              ? '<span class="tr-empty">nessun movimento</span>'
+              : `<div class="tr-bar"><span class="b in" style="width:${w(d.income)}%"></span><em>${fmtEur0(d.income)}</em></div>
+                 <div class="tr-bar"><span class="b out" style="width:${w(d.expense)}%"></span><em>${fmtEur0(d.expense)}</em></div>`
+          }</div>
+          <div class="tr-net ${empty ? '' : net >= 0 ? 'pos' : 'neg'}">${empty ? '—' : (net >= 0 ? '+' : '−') + fmtEur0(Math.abs(net))}</div>
+        </div>`;
+    })
+    .join('');
+  return `<div class="trend-rows" role="list" aria-label="Entrate e uscite degli ultimi mesi">${rows}</div>`;
 }
 
 /**
@@ -844,7 +880,7 @@ function openTrendModal(full, onMonth) {
         <div><span>Uscite</span><strong style="color:var(--expense)">${fmtEur(exp)}</strong></div>
         <div><span>Saldo</span><strong>${fmtEur(inc - exp)}</strong></div>
       </div>
-      ${monthBars(series, { avg, ...(narrow ? { width: 340, height: months > 6 ? 300 : 280 } : { width: 680, height: 320 }) })}`;
+      ${monthBars(series, { avg, ...(narrow ? { width: 340, height: 270 } : { width: 680, height: 320 }) })}`;
     bd.querySelectorAll('.bar-col[data-month]').forEach((col) =>
       col.addEventListener('click', () => {
         close();
