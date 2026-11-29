@@ -1,7 +1,8 @@
 // Original hand-built SVG charts — no external libraries.
 
+// Importi sempre con il separatore delle migliaia (it-IT lo omette sotto i 10.000: «2630,00» → «2.630,00»).
 const fmtEur = (n) =>
-  new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' }).format(n || 0);
+  new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', useGrouping: 'always' }).format(n || 0);
 
 /**
  * Donut chart for a category breakdown.
@@ -60,8 +61,9 @@ export function donut(data, { size = 180, thickness = 26 } = {}) {
     </svg>`;
 }
 
+// Senza centesimi (riepilogo iniziale della dashboard); «+ 0» evita «-0 €» per i valori tra -0,5 e 0.
 const fmtEur0 = (n) =>
-  new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n || 0);
+  new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' }).format(Math.round(n || 0) + 0);
 
 /**
  * Grouped income/expense bars over time.
@@ -198,4 +200,4 @@ export function escapeHtml(s) {
   }[c]));
 }
 
-export { fmtEur };
+export { fmtEur, fmtEur0 };
