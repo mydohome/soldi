@@ -2,13 +2,13 @@
    Superfici neutre, un solo accento (arancio del logo); verde e rosso solo per entrate e uscite. */
 
 :root {
-  --bg: #f6f5f2;
+  --bg: #f3f1ec;
   --bg-elev: #ffffff;
   --bg-sunken: #efeeea;
   --ink: #1b1a18;
   --ink-soft: #55524c;
   --ink-faint: #6f6b64;
-  --line: #e4e2dc;
+  --line: #e1ded6;
   --line-strong: #cfccc4;
   --brand: #c2410c;
   --brand-ink: #ffffff;
@@ -21,7 +21,7 @@
   --radius: 14px;
   --radius-sm: 10px;
   --shadow: 0 8px 24px rgba(27, 26, 24, 0.08);
-  --shadow-sm: 0 1px 2px rgba(27, 26, 24, 0.05);
+  --shadow-sm: 0 1px 2px rgba(27, 26, 24, 0.06), 0 10px 24px -12px rgba(27, 26, 24, 0.14);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --maxw: 1200px;
@@ -46,7 +46,7 @@
     --tone-a: #d8d6d0;
     --tone-b: #5a5853;
     --shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
-    --shadow-sm: none;
+    --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 24px -12px rgba(0, 0, 0, 0.6);
   }
 }
 
@@ -61,7 +61,7 @@ html, body {
 
 body {
   font-family: var(--font);
-  background: var(--bg);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 94%, #000) 0, var(--bg) 320px) no-repeat, var(--bg);
   color: var(--ink);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -290,19 +290,22 @@ button { cursor: pointer; }
   .dash-controls .period-nav .range { min-width: 0; flex: 1; }
 }
 
-/* Saldo del periodo: una scheda calma, la cifra è l'unico elemento grande. */
+/* Saldo del periodo: il punto forte della pagina, scheda scura calda in chiaro e in scuro. */
 .hero {
+  --h-ink: #f4eee5;
+  --h-soft: #b8ab9c;
+  --h-line: rgba(244, 238, 229, 0.12);
   position: relative;
   border-radius: var(--radius);
   padding: 24px;
-  background: var(--bg-elev);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-sm);
-  color: var(--ink);
+  background: linear-gradient(160deg, #2e2722 0%, #1f1a16 100%);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 18px 36px -18px rgba(31, 26, 22, 0.55);
+  color: var(--h-ink);
 }
-.hero.neg .hero-value { color: var(--expense); }
+.hero.neg .hero-value { color: #ff9aa2; }
 .hero-head-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.hero-tag, .hero-label { font-size: 0.8125rem; font-weight: 500; color: var(--ink-soft); }
+.hero-tag, .hero-label { font-size: 0.8125rem; font-weight: 500; color: var(--h-soft); }
 .hero-value {
   display: block;
   font-size: 2.75rem;
@@ -319,9 +322,9 @@ button { cursor: pointer; }
   height: 36px;
   padding: 0 16px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--brand);
-  background: var(--brand);
-  color: var(--brand-ink);
+  border: 1px solid #f08a4b;
+  background: #f08a4b;
+  color: #1c1208;
   font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
@@ -335,20 +338,20 @@ button { cursor: pointer; }
   flex-wrap: wrap;
   gap: 8px 40px;
   padding-top: 16px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--h-line);
 }
 .hero-chip {
   display: flex;
   flex-direction: column;
   gap: 2px;
   font-size: 0.8125rem;
-  color: var(--ink-soft);
+  color: var(--h-soft);
   font-variant-numeric: tabular-nums;
 }
-.hero-chip strong { font-size: 1.0625rem; font-weight: 500; color: var(--ink); }
+.hero-chip strong { font-size: 1.0625rem; font-weight: 500; color: var(--h-ink); }
 .hero-chip.drill-chip { cursor: pointer; border-radius: 6px; user-select: none; }
 .hero-chip.drill-chip:hover strong { text-decoration: underline; text-underline-offset: 3px; }
-.hero-chip.drill-chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 4px; }
+.hero-chip.drill-chip:focus-visible { outline: 2px solid #f08a4b; outline-offset: 4px; }
 @media (max-width: 560px) {
   .hero { padding: 20px 16px; }
   .hero-value { font-size: 2.25rem; margin-bottom: 16px; word-break: break-word; }
@@ -1199,9 +1202,8 @@ code.block {
 .keys { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.8125rem; color: var(--ink-soft); margin-bottom: 12px; }
 .keys span { display: inline-flex; align-items: center; gap: 8px; }
 .keys i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
-.keys i.k-income { background: var(--tone-b); }
-.keys i.k-expense { background: var(--tone-a); }
-.keys i.k-now { background: var(--brand); }
+.keys i.k-income { background: var(--income); }
+.keys i.k-expense { background: var(--expense); }
 .keys i.k-avg { width: 14px; height: 0; border-top: 1.5px dashed var(--ink-faint); border-radius: 0; }
 .bars { display: block; width: 100%; max-width: 100%; height: auto; overflow: hidden; }
 .bar-col { transition: opacity 160ms var(--ease); }
@@ -1221,3 +1223,5 @@ code.block {
   .legend .row .rowbar { order: 5; flex: 1 0 100%; margin: -2px 0 6px; }
   .legend .row { gap: 4px 8px; }
 }
+
+.bars .grid-line { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 4; }
