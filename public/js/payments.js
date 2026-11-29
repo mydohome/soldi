@@ -137,6 +137,7 @@ export function initPayments(ctx) {
             <div class="due-main">
               <div class="due-name">${escapeHtml(i.planName)}</div>
               <div class="due-sub"><span class="due-state ${i.status}">${statusText(i)}</span> · rata ${i.number}/${i.total} · ${dmy(i.dueOn)}</div>
+              <div class="ticks" role="img" aria-label="Rata ${i.number} di ${i.total}">${Array.from({ length: i.total }, (_, k) => `<i class="${k + 1 < i.number ? 'done' : k + 1 === i.number ? 'now' : ''}"></i>`).join('')}</div>
             </div>
             <div class="due-amount">${fmtEur(i.amount)}</div>
             <button type="button" class="btn primary due-pay">Paga</button>
@@ -191,6 +192,7 @@ export function initPayments(ctx) {
             <div class="due-main">
               <div class="due-name">${escapeHtml(i.planName)}</div>
               <div class="due-sub"><span class="due-state ${i.status}">${statusText(i)}</span> · rata ${i.number}/${i.total} · ${dmy(i.dueOn)}</div>
+              <div class="ticks" role="img" aria-label="Rata ${i.number} di ${i.total}">${Array.from({ length: i.total }, (_, k) => `<i class="${k + 1 < i.number ? 'done' : k + 1 === i.number ? 'now' : ''}"></i>`).join('')}</div>
             </div>
             <div class="due-amount">${fmtEur(i.amount)}</div>
             <button type="button" class="btn ${i.status === 'upcoming' ? '' : 'primary'} due-pay">Paga</button>

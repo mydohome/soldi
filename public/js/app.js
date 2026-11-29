@@ -405,13 +405,15 @@ async function viewDashboard(main) {
   main.innerHTML = '';
 
   const isClassic = state.dashUI === 'classic';
+  // Su telefono il grafico si disegna più stretto, così le etichette restano leggibili.
+  const narrow = window.matchMedia('(max-width: 640px)').matches;
 
   // Helper row formatters
   const catRowClassic = (c) =>
     `<div class="row"><span class="dot" style="background:${c.color}"></span>${escapeHtml(c.name)}${categoryDelta(c)}<span class="amt">${shareChip(c.total, catTotal)}${fmtEur(c.total)}</span></div>`;
 
   const catRowFlash = (c) =>
-    `<button type="button" class="row row-btn cat-filter-btn" data-category-id="${c.categoryId || ''}" data-category-name="${escapeHtml(c.name)}" style="cursor:pointer;" title="Clicca per vedere i movimenti"><span class="dot" style="background:${c.color}"></span>${escapeHtml(c.name)}${categoryDelta(c)}<span class="amt">${shareChip(c.total, catTotal)}${fmtEur(c.total)}</span></button>`;
+    `<button type="button" class="row row-btn cat-filter-btn" data-category-id="${c.categoryId || ''}" data-category-name="${escapeHtml(c.name)}" title="Clicca per vedere i movimenti"><span class="dot" style="background:${c.color}"></span>${escapeHtml(c.name)}${categoryDelta(c)}<span class="amt">${shareChip(c.total, catTotal)}${fmtEur(c.total)}</span></button>`;
 
   // HTML template branching
   let bodyHtml = '';
@@ -422,8 +424,7 @@ async function viewDashboard(main) {
     <div>
       <div class="page-head">
         <div>
-          <h1>Ciao ${escapeHtml(state.user.displayName || '')} 👋</h1>
-          <p>Il tuo quadro finanziario</p>
+          <h1>Dashboard</h1>
         </div>
         <div class="segment" id="period-seg">
           <button data-p="day" class="${p === 'day' ? 'active' : ''}">Giorno</button>
@@ -447,36 +448,29 @@ async function viewDashboard(main) {
       </div>
 
       <div class="hero ${block.net >= 0 ? 'pos' : 'neg'}">
-        <div class="hero-bg" aria-hidden="true">${icons.wave}</div>
         <span class="hero-label">Saldo ${p === 'day' ? 'del giorno' : p === 'week' ? 'della settimana' : 'del mese'}</span>
-        <span class="hero-value">${fmtEur(block.net)}</span>
-        <div class="hero-chips">
-          <span class="hero-chip up drill-chip" data-drill="income" role="button" tabindex="0" title="Vedi movimenti entrate" style="cursor:pointer">${icons.arrowUp}Entrate ${fmtEur(block.income)}</span>
-          <span class="hero-chip down drill-chip" data-drill="expense" role="button" tabindex="0" title="Vedi movimenti uscite" style="cursor:pointer">${icons.arrowDown}Uscite ${fmtEur(block.expense)}</span>
-        </div>
+        <span class="hero-value" style="margin-bottom:0">${fmtEur(block.net)}</span>
       </div>
 
       ${payments.dueCardHtml()}
 
       <div class="grid cols-2" style="margin-top:16px" id="kpi-grid">
         <div class="card stat income drill" data-drill="income" role="button" tabindex="0">
-          <div class="stat-head"><span class="stat-ico">${icons.arrowUp}</span><span class="label">Entrate</span></div>
+          <div class="stat-head"><span class="label">Entrate</span></div>
           <span class="value">${fmtEur(block.income)}</span>
           ${statSplit(block, 'income')}
-          <div class="spark">${spark(trend.map((t) => t.income), { color: 'var(--income)' })}</div>
         </div>
         <div class="card stat expense drill" data-drill="expense" role="button" tabindex="0">
-          <div class="stat-head"><span class="stat-ico">${icons.arrowDown}</span><span class="label">Uscite</span></div>
+          <div class="stat-head"><span class="label">Uscite</span></div>
           <span class="value">${fmtEur(block.expense)}</span>
           ${statSplit(block, 'expense')}
-          <div class="spark">${spark(trend.map((t) => t.expense), { color: 'var(--expense)' })}</div>
         </div>
       </div>
 
       <div class="grid cols-2" style="margin-top:16px">
         <div class="card card-pad chart-card">
           <h3>Spese per categoria</h3>
-          <p class="hint">Mese di ${escapeHtml(capitalize(dtfMonth.format(parseISO(state.anchor))))} · ▲▼ vs media 3 mesi</p>
+          <p class="hint">${escapeHtml(capitalize(dtfMonth.format(parseISO(state.anchor))))} · vs media 3 mesi</p>
           <div class="donut-wrap">
             ${donut(data.expenseByCategory, { size: 168 })}
             <div class="legend">
@@ -496,9 +490,10 @@ async function viewDashboard(main) {
         </div>
         <div class="card card-pad chart-card">
           <h3>Andamento</h3>
-          <p class="hint">${p === 'month' ? 'Ultimi 6 mesi' : 'Ultimi 30 giorni'} · <span style="color:var(--income)">entrate</span> / <span style="color:var(--expense)">uscite</span></p>
+          <p class="hint">${p === 'month' ? 'Ultimi 6 mesi' : 'Ultimi 30 giorni'}</p>
           ${insightTilesClassic(data.insights, data.month)}
-          ${bars(trend, { avgExpense: trendAvg })}
+          ${trendKeys(trendAvg)}
+          ${bars(trend, { avgExpense: trendAvg, ...(narrow ? { width: 340, height: 240, labelMax: false } : {}) })}
           ${fixedShareBlock(data.insights)}
         </div>
       </div>
@@ -511,7 +506,7 @@ async function viewDashboard(main) {
         </div>
         <div class="card card-pad chart-card">
           <h3>Spese per conto</h3>
-          <p class="hint">Mese di ${escapeHtml(capitalize(dtfMonth.format(parseISO(state.anchor))))}</p>
+          <p class="hint">${escapeHtml(capitalize(dtfMonth.format(parseISO(state.anchor))))}</p>
           <div class="legend">
             ${
               (data.expenseByAccount || []).filter((x) => x.total > 0).length
@@ -521,7 +516,7 @@ async function viewDashboard(main) {
                       (x) =>
                         `<div class="row"><span class="dot" style="background:${x.color}"></span>${escapeHtml(
                           x.name
-                        )}<span class="amt">${shareChip(x.total, accTotal)}${fmtEur(x.total)}</span></div>`
+                        )}<span class="rowbar" style="--c:${x.color}"><i style="width:${accTotal > 0 ? Math.round((x.total / accTotal) * 100) : 0}%"></i></span><span class="amt">${shareChip(x.total, accTotal)}${fmtEur(x.total)}</span></div>`
                     )
                     .join('')
                 : '<span class="muted">Assegna un conto ai movimenti per vedere questa ripartizione.</span>'
@@ -539,8 +534,7 @@ async function viewDashboard(main) {
     <div>
       <div class="page-head">
         <div>
-          <h1>Ciao ${escapeHtml(state.user.displayName || '')} 👋</h1>
-          <p>Il tuo quadro finanziario · <span class="badge-pill" style="font-weight:700;color:var(--brand)">⚡ G-Flash</span></p>
+          <h1>Dashboard</h1>
         </div>
         <div class="segment" id="period-seg">
           <button data-p="day" class="${p === 'day' ? 'active' : ''}">Giorno</button>
@@ -564,18 +558,17 @@ async function viewDashboard(main) {
       </div>
 
       <div class="hero ${block.net >= 0 ? 'pos' : 'neg'}">
-        <div class="hero-bg" aria-hidden="true">${icons.wave}</div>
         <div class="hero-head-row">
-          <span class="hero-tag">⚡ Saldo ${p === 'day' ? 'del giorno' : p === 'week' ? 'della settimana' : 'del mese'}</span>
+          <span class="hero-tag">Saldo ${p === 'day' ? 'del giorno' : p === 'week' ? 'della settimana' : 'del mese'}</span>
           <button type="button" class="hero-action-btn" id="hero-quick-add">${icons.plus} <span>Nuovo</span></button>
         </div>
         <div class="hero-main-row">
           <span class="hero-value">${fmtEur(block.net)}</span>
         </div>
         <div class="hero-chips">
-          <span class="hero-chip up drill-chip" data-drill="income" role="button" tabindex="0" title="Vedi movimenti entrate">${icons.arrowUp}Entrate: <strong>${fmtEur(block.income)}</strong></span>
-          <span class="hero-chip down drill-chip" data-drill="expense" role="button" tabindex="0" title="Vedi movimenti uscite">${icons.arrowDown}Uscite: <strong>${fmtEur(block.expense)}</strong></span>
-          ${block.income > 0 ? `<span class="hero-chip neutral" title="Rapporto entrate/uscite">${icons.trend} Risparmio: <strong>${Math.round((block.net / block.income) * 100)}%</strong></span>` : ''}
+          <span class="hero-chip drill-chip" data-drill="income" role="button" tabindex="0" title="Vedi movimenti entrate">Entrate<strong>${fmtEur(block.income)}</strong></span>
+          <span class="hero-chip drill-chip" data-drill="expense" role="button" tabindex="0" title="Vedi movimenti uscite">Uscite<strong>${fmtEur(block.expense)}</strong></span>
+          ${block.income > 0 ? `<span class="hero-chip" title="Quota delle entrate non spesa">Risparmio<strong>${Math.round((block.net / block.income) * 100)}%</strong></span>` : ''}
         </div>
       </div>
 
@@ -583,12 +576,12 @@ async function viewDashboard(main) {
 
       ${insightTilesFlash(data.insights, data.month)}
 
-      <div class="grid cols-2" style="margin-top:16px">
+      <div class="grid cols-1-2" style="margin-top:16px">
         <div class="card card-pad chart-card">
           <div class="card-head-flex">
             <div>
               <h3>Spese per categoria</h3>
-              <p class="hint">Mese di ${escapeHtml(capitalize(dtfMonth.format(parseISO(state.anchor))))} · ▲▼ vs media 3 mesi</p>
+              <p class="hint">${escapeHtml(capitalize(dtfMonth.format(parseISO(state.anchor))))} · vs media 3 mesi</p>
             </div>
             <span class="badge-pill">${data.expenseByCategory.length} categorie</span>
           </div>
@@ -614,10 +607,11 @@ async function viewDashboard(main) {
           <div class="card-head-flex">
             <div>
               <h3>Andamento</h3>
-              <p class="hint">${p === 'month' ? 'Ultimi 6 mesi' : 'Ultimi 30 giorni'} · <span style="color:var(--income)">entrate</span> / <span style="color:var(--expense)">uscite</span> · clicca sul mese per navigare</p>
+              <p class="hint">${p === 'month' ? 'Ultimi 6 mesi · tocca un mese per aprirlo' : 'Ultimi 30 giorni'}</p>
             </div>
           </div>
-          ${bars(trend, { avgExpense: trendAvg })}
+          ${trendKeys(trendAvg)}
+          ${bars(trend, { avgExpense: trendAvg, ...(narrow ? { width: 340, height: 240, labelMax: false } : { width: 720, height: 300 }) })}
         </div>
       </div>
 
@@ -629,7 +623,7 @@ async function viewDashboard(main) {
         </div>
         <div class="card card-pad chart-card">
           <h3>Spese per conto</h3>
-          <p class="hint">Mese di ${escapeHtml(capitalize(dtfMonth.format(parseISO(state.anchor))))}</p>
+          <p class="hint">${escapeHtml(capitalize(dtfMonth.format(parseISO(state.anchor))))}</p>
           <div class="legend">
             ${
               (data.expenseByAccount || []).filter((x) => x.total > 0).length
@@ -637,7 +631,7 @@ async function viewDashboard(main) {
                     .filter((x) => x.total > 0)
                     .map(
                       (x) =>
-                        `<button type="button" class="row row-btn acc-filter-btn" data-account-id="${x.accountId || ''}" data-account-name="${escapeHtml(x.name)}" style="cursor:pointer;" title="Clicca per vedere i movimenti"><span class="dot" style="background:${x.color}"></span>${escapeHtml(x.name)}<span class="amt">${shareChip(x.total, accTotal)}${fmtEur(x.total)}</span></button>`
+                        `<button type="button" class="row row-btn acc-filter-btn" data-account-id="${x.accountId || ''}" data-account-name="${escapeHtml(x.name)}" title="Clicca per vedere i movimenti"><span class="dot" style="background:${x.color}"></span>${escapeHtml(x.name)}<span class="rowbar" style="--c:${x.color}"><i style="width:${accTotal > 0 ? Math.round((x.total / accTotal) * 100) : 0}%"></i></span><span class="amt">${shareChip(x.total, accTotal)}${fmtEur(x.total)}</span></button>`
                     )
                     .join('')
                 : '<span class="muted">Assegna un conto ai movimenti per vedere questa ripartizione.</span>'
@@ -2337,8 +2331,8 @@ async function viewImpostazioni(main) {
           <p class="muted" style="font-size:0.86rem;margin-top:2px">Scegli quale versione della Dashboard utilizzare.</p>
         </div>
         <div class="segment" id="dash-ui-seg" style="max-width:360px">
-          <button type="button" data-ui="g-flash" class="${state.dashUI === 'g-flash' ? 'active' : ''}">⚡ G-Flash (Nuova)</button>
-          <button type="button" data-ui="classic" class="${state.dashUI === 'classic' ? 'active' : ''}">🏛️ Classic (Originale)</button>
+          <button type="button" data-ui="g-flash" class="${state.dashUI === 'g-flash' ? 'active' : ''}">G-Flash (nuova)</button>
+          <button type="button" data-ui="classic" class="${state.dashUI === 'classic' ? 'active' : ''}">Classic (originale)</button>
         </div>
         <div class="muted" style="font-size:0.84rem;margin-top:10px" id="dash-ui-desc">
           ${state.dashUI === 'classic'
@@ -2730,14 +2724,14 @@ function insightTilesFlash(ins, month) {
   const fourth = ins?.expense > 0
     ? `
     <div class="ins-tile">
-      <span class="ins-label">Spese Fisse</span>
+      <span class="ins-label">Spese fisse</span>
       <span class="ins-value">${ins.fixedShare ?? 0}%</span>
       <span class="ins-sub">fisse <strong>${fmtEur(ins.fixed)}</strong> · var. <strong>${fmtEur(ins.variable)}</strong></span>
       ${ins.prev?.fixedShare != null ? `<span class="ins-sub">${escapeHtml(prevMonthName)}: ${ins.prev.fixedShare}%</span>` : ''}
     </div>`
     : `
     <div class="ins-tile">
-      <span class="ins-label">Spese Fisse</span>
+      <span class="ins-label">Spese fisse</span>
       <span class="ins-value">—</span>
       <span class="ins-sub">nessuna spesa fissa</span>
     </div>`;
@@ -2756,15 +2750,22 @@ function fixedShareBlock(ins) {
     <div class="fixed-share">
       <div class="fs-head"><span>Peso delle spese fisse sulle uscite</span><strong>${pct}%</strong></div>
       <div class="split-bar" role="img" aria-label="Spese fisse ${fmtEur(ins.fixed)}, variabili ${fmtEur(ins.variable)}">
-        <span style="width:${pct}%;background:var(--warn)"></span>
-        <span style="width:${100 - pct}%;background:var(--brand)"></span>
+        <span style="width:${pct}%;background:var(--brand)"></span>
+        <span style="width:${100 - pct}%;background:var(--tone-b)"></span>
       </div>
       <div class="fs-legend">
-        <span><i style="background:var(--warn)"></i>Fisse ${fmtEur(ins.fixed)}</span>
-        <span><i style="background:var(--brand)"></i>Variabili ${fmtEur(ins.variable)}</span>
+        <span><i style="background:var(--brand)"></i>Fisse ${fmtEur(ins.fixed)}</span>
+        <span><i style="background:var(--tone-b)"></i>Variabili ${fmtEur(ins.variable)}</span>
         ${prev != null ? `<span class="fs-prev">${escapeHtml(prevName)}: ${prev}%</span>` : ''}
       </div>
     </div>`;
+}
+
+// Legenda del grafico andamento: neutra, con l'accento solo sul periodo in corso.
+function trendKeys(avg) {
+  return `<div class="keys"><span><i class="k-income"></i>Entrate</span><span><i class="k-expense"></i>Uscite</span><span><i class="k-now"></i>Ultimo periodo</span>${
+    avg > 0 ? `<span><i class="k-avg"></i>Media uscite ${fmtEur(avg)}</span>` : ''
+  }</div>`;
 }
 
 function scopeSplitBlock(split) {
@@ -2775,12 +2776,12 @@ function scopeSplitBlock(split) {
   const pct = tot > 0 ? Math.round((pe / tot) * 100) : 50;
   return `
     <div class="split-bar" role="img" aria-label="Personale ${fmtEur(pe)}, Casa ${fmtEur(he)}">
-      <span style="width:${pct}%;background:var(--brand)"></span>
-      <span style="width:${100 - pct}%;background:var(--accent)"></span>
+      <span style="width:${pct}%;background:var(--tone-a)"></span>
+      <span style="width:${100 - pct}%;background:var(--tone-b)"></span>
     </div>
     <div class="legend" style="margin-top:12px">
-      <div class="row"><span class="dot" style="background:var(--brand)"></span>Personale<span class="amt">${fmtEur(pe)}</span></div>
-      <div class="row"><span class="dot" style="background:var(--accent)"></span>Casa<span class="amt">${fmtEur(he)}</span></div>
+      <div class="row"><span class="dot" style="background:var(--tone-a)"></span>Personale<span class="amt"><span class="share">${tot > 0 ? pct : 0}%</span>${fmtEur(pe)}</span></div>
+      <div class="row"><span class="dot" style="background:var(--tone-b)"></span>Casa<span class="amt"><span class="share">${tot > 0 ? 100 - pct : 0}%</span>${fmtEur(he)}</span></div>
     </div>`;
 }
 
