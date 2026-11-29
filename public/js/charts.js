@@ -1,8 +1,7 @@
 // Original hand-built SVG charts — no external libraries.
 
-// Importi sempre con il separatore delle migliaia (it-IT lo omette sotto i 10.000: «2630,00» → «2.630,00»).
 const fmtEur = (n) =>
-  new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', useGrouping: 'always' }).format(n || 0);
+  new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' }).format(n || 0);
 
 /**
  * Donut chart for a category breakdown.
@@ -53,32 +52,31 @@ export function donut(data, { size = 180, thickness = 26 } = {}) {
     <svg class="donut-svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" role="img" aria-label="Spese per categoria">
       <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--bg-sunken)" stroke-width="${thickness}" />
       ${arcs}
-      <text x="${cx}" y="${cy - 10}" text-anchor="middle" dominant-baseline="middle" fill="var(--ink-faint)" font-size="12">Uscite</text>
-      <text x="${cx}" y="${cy + 12}" text-anchor="middle" dominant-baseline="middle" fill="var(--ink)" font-size="17" font-weight="500">
+      <text x="${cx}" y="${cy - 8}" text-anchor="middle" dominant-baseline="middle" fill="var(--ink-faint)" font-size="11" font-weight="700"
+            letter-spacing="0.08em">USCITE</text>
+      <text x="${cx}" y="${cy + 14}" text-anchor="middle" dominant-baseline="middle" fill="var(--ink)" font-size="16" font-weight="800">
         ${fmtEur(total)}
       </text>
     </svg>`;
 }
 
 const fmtEur0 = (n) =>
-  new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' }).format(n || 0);
+  new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n || 0);
 
 /**
  * Grouped income/expense bars over time.
  * series: [{ label, income, expense }]
  */
 export function bars(series, { width = 640, height = 200, avgExpense = null, labelMax = true } = {}) {
-  // Verde e rosso come nel resto dell'app; l'ultimo periodo (quello in corso) a piena intensità, gli altri attenuati.
   // più spazio in alto: serve per il valore sopra la barra più alta
-  const pad = { top: 12, right: labelMax ? 56 : 8, bottom: 28, left: 8 };
+  const pad = { top: labelMax ? 24 : 12, right: 8, bottom: 26, left: 8 };
   const iw = width - pad.left - pad.right;
   const ih = height - pad.top - pad.bottom;
   const max = Math.max(1, ...series.map((d) => Math.max(d.income, d.expense)));
   const n = series.length || 1;
   const slot = iw / n;
-  const barW = Math.min(22, slot * 0.28);
-  const gap = 4;
-  const lastIdx = series.length - 1;
+  const barW = Math.min(14, slot * 0.32);
+  const gap = 3;
   const maxExpenseIdx = labelMax ? series.reduce((best, d, i) => (d.expense > (series[best]?.expense ?? 0) ? i : best), -1) : -1;
 
   const cols = series
@@ -89,8 +87,8 @@ export function bars(series, { width = 640, height = 200, avgExpense = null, lab
       const showLabel = n <= 12 || i % Math.ceil(n / 12) === 0;
       const valueLabel =
         i === maxExpenseIdx && d.expense > 0
-          ? `<text x="${x + gap / 2 + barW + 5}" y="${Math.max(12, pad.top + ih - eh1 + 4)}" text-anchor="start"
-                   fill="var(--ink-soft)" font-size="11" font-weight="500">${fmtEur0(d.expense)}</text>`
+          ? `<text x="${x + gap / 2 + barW / 2}" y="${Math.max(10, pad.top + ih - eh1 - 5)}" text-anchor="middle"
+                   fill="var(--expense)" font-size="10" font-weight="700">${fmtEur0(d.expense)}</text>`
           : '';
       const net = (d.income || 0) - (d.expense || 0);
       const netFmt = (net >= 0 ? '+' : '') + fmtEur(net);
@@ -101,12 +99,12 @@ export function bars(series, { width = 640, height = 200, avgExpense = null, lab
           <title>${titleText}</title>
           ${valueLabel}
           <rect x="${x - barW - gap / 2}" y="${pad.top + ih - ih1}" width="${barW}" height="${Math.max(0, ih1)}"
-                rx="4" fill="var(--income)" opacity="${i === lastIdx ? 1 : 0.5}"></rect>
+                rx="4" fill="var(--income)"></rect>
           <rect x="${x + gap / 2}" y="${pad.top + ih - eh1}" width="${barW}" height="${Math.max(0, eh1)}"
-                rx="4" fill="var(--expense)" opacity="${i === lastIdx ? 1 : 0.5}"></rect>
+                rx="4" fill="var(--expense)"></rect>
           ${
             showLabel
-              ? `<text x="${x}" y="${height - 8}" text-anchor="middle" fill="var(--ink-faint)" font-size="11">${escapeHtml(
+              ? `<text x="${x}" y="${height - 8}" text-anchor="middle" fill="var(--ink-faint)" font-size="9.5">${escapeHtml(
                   d.label
                 )}</text>`
               : ''
@@ -120,9 +118,9 @@ export function bars(series, { width = 640, height = 200, avgExpense = null, lab
   if (avgExpense != null && avgExpense > 0 && avgExpense <= max) {
     const y = pad.top + ih - (avgExpense / max) * ih;
     avgLine = `
-      <line x1="${pad.left}" y1="${y}" x2="${width - pad.right}" y2="${y}" stroke="var(--ink-faint)"
-            stroke-width="1" stroke-dasharray="4 4" opacity="0.7"><title>Media uscite ${fmtEur(avgExpense)}</title></line>
-`;
+      <line x1="${pad.left}" y1="${y}" x2="${width - pad.right}" y2="${y}" stroke="var(--expense)"
+            stroke-width="1" stroke-dasharray="4 4" opacity="0.55"><title>Media uscite ${fmtEur(avgExpense)}</title></line>
+      <text x="${pad.left + 2}" y="${y - 4}" text-anchor="start" fill="var(--ink-faint)" font-size="9.5">media ${fmtEur0(avgExpense)}</text>`;
   }
 
   return `
@@ -130,7 +128,6 @@ export function bars(series, { width = 640, height = 200, avgExpense = null, lab
          role="img" aria-label="Andamento entrate e uscite">
       <line x1="${pad.left}" y1="${pad.top + ih}" x2="${width - pad.right}" y2="${pad.top + ih}"
             stroke="var(--line)" stroke-width="1" />
-      ${[0.33, 0.66].map((f) => `<line class="grid-line" x1="${pad.left}" x2="${width - pad.right}" y1="${pad.top + ih * f}" y2="${pad.top + ih * f}" />`).join('')}
       ${avgLine}
       ${cols}
     </svg>`;
