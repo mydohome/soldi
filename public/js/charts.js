@@ -65,6 +65,13 @@ export function donut(data, { size = 180, thickness = 26 } = {}) {
 const fmtEur0 = (n) =>
   new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' }).format(Math.round(n || 0) + 0);
 
+// Importo compatto per le etichette del grafico: 3.500 € → «3,5 k€», 850 € → «850 €».
+export const fmtK = (n) => {
+  const r = Math.round(Math.abs(n || 0));
+  if (r < 1000) return `${r} €`;
+  return `${(Math.round(r / 100) / 10).toLocaleString('it-IT', { maximumFractionDigits: 1 })} k€`;
+};
+
 /**
  * Grouped income/expense bars over time.
  * series: [{ label, income, expense }]
@@ -77,9 +84,15 @@ export function bars(series, { width = 640, height = 200, avgExpense = null, lab
   const max = Math.max(1, ...series.map((d) => Math.max(d.income, d.expense)));
   const n = series.length || 1;
   const slot = iw / n;
-  const barW = Math.min(14, slot * 0.32);
-  const gap = 3;
-  const maxExpenseIdx = labelMax ? series.reduce((best, d, i) => (d.expense > (series[best]?.expense ?? 0) ? i : best), -1) : -1;
+  // Con pochi periodi (fino a 12) ogni barra porta la sua cifra, in k€; con molti (30 giorni) solo il picco delle uscite.
+  const labelAll = labelMax && n <= 12;
+  const barW = labelAll ? Math.min(16, slot * 0.26) : Math.min(14, slot * 0.32);
+  const gap = labelAll ? 20 : 3;
+  const maxExpenseIdx = labelMax && !labelAll ? series.reduce((best, d, i) => (d.expense > (series[best]?.expense ?? 0) ? i : best), -1) : -1;
+  const valueText = (cx, h, v, color) =>
+    v > 0
+      ? `<text x="${cx}" y="${Math.max(10, pad.top + ih - h - 5)}" text-anchor="middle" fill="${color}" font-size="9.5" font-weight="600">${fmtK(v)}</text>`
+      : '';
 
   const cols = series
     .map((d, i) => {
@@ -87,10 +100,10 @@ export function bars(series, { width = 640, height = 200, avgExpense = null, lab
       const ih1 = (d.income / max) * ih;
       const eh1 = (d.expense / max) * ih;
       const showLabel = n <= 12 || i % Math.ceil(n / 12) === 0;
-      const valueLabel =
-        i === maxExpenseIdx && d.expense > 0
-          ? `<text x="${x + gap / 2 + barW / 2}" y="${Math.max(10, pad.top + ih - eh1 - 5)}" text-anchor="middle"
-                   fill="var(--expense)" font-size="10" font-weight="700">${fmtEur0(d.expense)}</text>`
+      const valueLabel = labelAll
+        ? valueText(x - gap / 2 - barW / 2, ih1, d.income, 'var(--income)') + valueText(x + gap / 2 + barW / 2, eh1, d.expense, 'var(--expense)')
+        : i === maxExpenseIdx
+          ? valueText(x + gap / 2 + barW / 2, eh1, d.expense, 'var(--expense)')
           : '';
       const net = (d.income || 0) - (d.expense || 0);
       const netFmt = (net >= 0 ? '+' : '') + fmtEur(net);
@@ -121,8 +134,7 @@ export function bars(series, { width = 640, height = 200, avgExpense = null, lab
     const y = pad.top + ih - (avgExpense / max) * ih;
     avgLine = `
       <line x1="${pad.left}" y1="${y}" x2="${width - pad.right}" y2="${y}" stroke="var(--expense)"
-            stroke-width="1" stroke-dasharray="4 4" opacity="0.55"><title>Media uscite ${fmtEur(avgExpense)}</title></line>
-      <text x="${pad.left + 2}" y="${y - 4}" text-anchor="start" fill="var(--ink-faint)" font-size="9.5">media ${fmtEur0(avgExpense)}</text>`;
+            stroke-width="1" stroke-dasharray="4 4" opacity="0.55"><title>Media uscite ${fmtEur(avgExpense)}</title></line>`;
   }
 
   return `

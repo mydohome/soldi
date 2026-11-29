@@ -405,6 +405,8 @@ async function viewDashboard(main) {
   main.innerHTML = '';
 
   const isClassic = state.dashUI === 'classic';
+  // Su telefono il grafico si disegna più stretto, così le etichette restano leggibili.
+  const narrow = window.matchMedia('(max-width: 640px)').matches;
 
   // Helper row formatters
   const catRowClassic = (c) =>
@@ -496,9 +498,9 @@ async function viewDashboard(main) {
         </div>
         <div class="card card-pad chart-card">
           <h3>Andamento</h3>
-          <p class="hint">${p === 'month' ? 'Ultimi 6 mesi' : 'Ultimi 30 giorni'} · <span style="color:var(--income)">entrate</span> / <span style="color:var(--expense)">uscite</span></p>
+          <p class="hint">${p === 'month' ? 'Ultimi 6 mesi' : 'Ultimi 30 giorni'} · <span style="color:var(--income)">entrate</span> / <span style="color:var(--expense)">uscite</span>${trendAvg > 0 ? ` · linea tratteggiata: media uscite ${fmtEur0(trendAvg)}` : ''}</p>
           ${insightTilesClassic(data.insights, data.month)}
-          ${bars(trend, { avgExpense: trendAvg })}
+          ${bars(trend, { avgExpense: trendAvg, ...(narrow ? { width: 340, height: 240 } : { width: 380, height: 230 }) })}
           ${fixedShareBlock(data.insights)}
         </div>
       </div>
@@ -614,10 +616,10 @@ async function viewDashboard(main) {
           <div class="card-head-flex">
             <div>
               <h3>Andamento</h3>
-              <p class="hint">${p === 'month' ? 'Ultimi 6 mesi' : 'Ultimi 30 giorni'} · <span style="color:var(--income)">entrate</span> / <span style="color:var(--expense)">uscite</span> · clicca sul mese per navigare</p>
+              <p class="hint">${p === 'month' ? 'Ultimi 6 mesi' : 'Ultimi 30 giorni'} · <span style="color:var(--income)">entrate</span> / <span style="color:var(--expense)">uscite</span> · clicca sul mese per navigare${trendAvg > 0 ? ` · linea tratteggiata: media uscite ${fmtEur0(trendAvg)}` : ''}</p>
             </div>
           </div>
-          ${bars(trend, { avgExpense: trendAvg })}
+          ${bars(trend, { avgExpense: trendAvg, ...(narrow ? { width: 340, height: 240 } : { width: 380, height: 230 }) })}
         </div>
       </div>
 
