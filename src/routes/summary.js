@@ -343,11 +343,11 @@ router.get(
       trendParams
     );
 
-    // Monthly trend: 6 months ending on the anchor month, zero-filled.
+    // Monthly trend: 12 months ending on the anchor month, zero-filled (la dashboard ne mostra 3, il pop-up 3/6/12).
     const monthly = await query(
       `WITH months AS (
          SELECT generate_series(
-           date_trunc('month', $2::date) - interval '5 month',
+           date_trunc('month', $2::date) - interval '11 month',
            date_trunc('month', $2::date),
            interval '1 month'
          )::date AS m

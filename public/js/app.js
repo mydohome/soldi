@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { donut, bars, budgetBars, spark, fmtEur, fmtEur0, escapeHtml } from './charts.js';
+import { donut, bars, monthBars, budgetBars, spark, fmtEur, fmtEur0, escapeHtml } from './charts.js';
 import { icons, logoMark } from './icons.js';
 import { initPayments } from './payments.js';
 
@@ -382,6 +382,7 @@ async function viewDashboard(main) {
     p === 'month'
       ? data.monthlyTrend.map((m) => ({
           label: capitalize(dtfMonth.format(parseISO(m.month + '-01')).split(' ')[0]).slice(0, 3),
+          name: capitalize(dtfMonth.format(parseISO(m.month + '-01')).split(' ')[0]),
           income: m.income,
           expense: m.expense,
           month: m.month,
@@ -399,14 +400,28 @@ async function viewDashboard(main) {
   const catRestTotal = catRest.reduce((s, c) => s + c.total, 0);
 
   const accTotal = (data.expenseByAccount || []).reduce((s, x) => s + (x.total > 0 ? x.total : 0), 0);
-  const trendPts = p === 'month' ? trend.filter((t) => t.income > 0 || t.expense > 0) : trend;
+  // Su telefono il grafico si disegna più stretto, così le etichette restano leggibili.
+  const narrow = window.matchMedia('(max-width: 640px)').matches;
+  // Card: ultimi 3 mesi (il pop-up «Andamento» mostra 3, 6 o 12); con giorno/settimana restano i 30 giorni.
+  const monthMode = p === 'month';
+  const trendShown = monthMode ? trend.slice(-3) : trend;
+  const trendPts = monthMode ? trendShown.filter((t) => t.income > 0 || t.expense > 0) : trendShown;
   const trendAvg = trendPts.length ? trendPts.reduce((s, t) => s + t.expense, 0) / trendPts.length : null;
+  const trendHead = `
+    <div class="card-head-flex${monthMode ? ' trend-head' : ''}" ${monthMode ? 'id="trend-head" role="button" tabindex="0" aria-label="Apri l\'andamento: 3, 6 o 12 mesi"' : ''}>
+      <div>
+        <h3>Andamento</h3>
+        <p class="hint">${monthMode ? 'Ultimi 3 mesi' : 'Ultimi 30 giorni'} · <span style="color:var(--income)">entrate</span> / <span style="color:var(--expense)">uscite</span>${trendAvg > 0 ? ` · linea tratteggiata: media uscite ${fmtEur0(trendAvg)}` : ''}</p>
+      </div>
+      ${monthMode ? `<span class="trend-more">6 e 12 mesi${icons.chevronR}</span>` : ''}
+    </div>`;
+  const trendChart = monthMode
+    ? monthBars(trendShown, { avg: trendAvg, ...(narrow ? { width: 340, height: 250 } : { width: 380, height: 270 }) })
+    : bars(trend, { avgExpense: trendAvg, ...(narrow ? { width: 340, height: 240 } : { width: 380, height: 230 }) });
 
   main.innerHTML = '';
 
   const isClassic = state.dashUI === 'classic';
-  // Su telefono il grafico si disegna più stretto, così le etichette restano leggibili.
-  const narrow = window.matchMedia('(max-width: 640px)').matches;
 
   // Helper row formatters
   const catRowClassic = (c) =>
@@ -497,10 +512,9 @@ async function viewDashboard(main) {
           </div>
         </div>
         <div class="card card-pad chart-card">
-          <h3>Andamento</h3>
-          <p class="hint">${p === 'month' ? 'Ultimi 6 mesi' : 'Ultimi 30 giorni'} · <span style="color:var(--income)">entrate</span> / <span style="color:var(--expense)">uscite</span>${trendAvg > 0 ? ` · linea tratteggiata: media uscite ${fmtEur0(trendAvg)}` : ''}</p>
+          ${trendHead}
           ${insightTilesClassic(data.insights, data.month)}
-          ${bars(trend, { avgExpense: trendAvg, ...(narrow ? { width: 340, height: 240 } : { width: 380, height: 230 }) })}
+          ${trendChart}
           ${fixedShareBlock(data.insights)}
         </div>
       </div>
@@ -613,13 +627,8 @@ async function viewDashboard(main) {
         </div>
 
         <div class="card card-pad chart-card">
-          <div class="card-head-flex">
-            <div>
-              <h3>Andamento</h3>
-              <p class="hint">${p === 'month' ? 'Ultimi 6 mesi' : 'Ultimi 30 giorni'} · <span style="color:var(--income)">entrate</span> / <span style="color:var(--expense)">uscite</span> · clicca sul mese per navigare${trendAvg > 0 ? ` · linea tratteggiata: media uscite ${fmtEur0(trendAvg)}` : ''}</p>
-            </div>
-          </div>
-          ${bars(trend, { avgExpense: trendAvg, ...(narrow ? { width: 340, height: 240 } : { width: 380, height: 230 }) })}
+          ${trendHead}
+          ${trendChart}
         </div>
       </div>
 
@@ -763,6 +772,23 @@ async function viewDashboard(main) {
 
   payments.bindDueCard(main, () => viewDashboard(main));
 
+  // Andamento: un clic sulla barra apre quel mese; un clic sull'intestazione apre il pop-up 3 / 6 / 12 mesi.
+  const goMonth = (month) => {
+    state.anchor = month + '-01';
+    state.period = 'month';
+    viewDashboard(main);
+  };
+  main.querySelectorAll('.bar-col[data-month]').forEach((col) => col.addEventListener('click', () => goMonth(col.dataset.month)));
+  const openTrend = () => openTrendModal(trend, goMonth);
+  const trendHeadEl = main.querySelector('#trend-head');
+  trendHeadEl?.addEventListener('click', openTrend);
+  trendHeadEl?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openTrend();
+    }
+  });
+
   main.querySelector('#cat-others')?.addEventListener('click', () => {
     const { close } = modal(`
       <h2>Altre categorie</h2>
@@ -782,6 +808,58 @@ async function viewDashboard(main) {
       ? emptyState('Nessun movimento in questo periodo.')
       : transactions.map(txRow).join('');
   bindTxRows(recent, () => viewDashboard(main));
+}
+
+/**
+ * Pop-up «Andamento»: entrate e uscite degli ultimi 3, 6 o 12 mesi (default 6).
+ * `full` = serie mensile dal più vecchio al più recente; `onMonth(YYYY-MM)` apre quel mese nella dashboard.
+ */
+function openTrendModal(full, onMonth) {
+  let months = Math.min(6, full.length);
+  const { bd, close } = modal(`
+    <div class="trend-modal-head">
+      <h2>Andamento</h2>
+      <div class="segment" id="trend-seg">
+        ${[3, 6, 12].map((n) => `<button type="button" data-n="${n}">${n} mesi</button>`).join('')}
+      </div>
+    </div>
+    <div id="trend-body"></div>
+    <div class="modal-actions"><button type="button" class="btn ghost" id="trend-close">Chiudi</button></div>`);
+  bd.querySelector('.modal').style.width = 'min(720px, 100%)';
+  const narrow = window.matchMedia('(max-width: 640px)').matches;
+
+  const draw = () => {
+    const series = full.slice(-months);
+    const pts = series.filter((t) => t.income > 0 || t.expense > 0);
+    const avg = pts.length ? pts.reduce((a, t) => a + t.expense, 0) / pts.length : null;
+    const inc = series.reduce((a, t) => a + t.income, 0);
+    const exp = series.reduce((a, t) => a + t.expense, 0);
+    const from = capitalize(dtfMonth.format(parseISO(series[0].month + '-01')));
+    const to = capitalize(dtfMonth.format(parseISO(series[series.length - 1].month + '-01')));
+    bd.querySelectorAll('#trend-seg button').forEach((b) => b.classList.toggle('active', Number(b.dataset.n) === months));
+    bd.querySelector('#trend-body').innerHTML = `
+      <p class="muted" style="margin:-6px 0 12px;font-size:0.86rem">${escapeHtml(from)} – ${escapeHtml(to)}${avg > 0 ? ` · linea tratteggiata: media uscite ${fmtEur0(avg)}` : ''}</p>
+      <div class="trend-totals">
+        <div><span>Entrate</span><strong style="color:var(--income)">${fmtEur(inc)}</strong></div>
+        <div><span>Uscite</span><strong style="color:var(--expense)">${fmtEur(exp)}</strong></div>
+        <div><span>Saldo</span><strong>${fmtEur(inc - exp)}</strong></div>
+      </div>
+      ${monthBars(series, { avg, ...(narrow ? { width: 340, height: months > 6 ? 300 : 280 } : { width: 680, height: 320 }) })}`;
+    bd.querySelectorAll('.bar-col[data-month]').forEach((col) =>
+      col.addEventListener('click', () => {
+        close();
+        onMonth(col.dataset.month);
+      })
+    );
+  };
+  bd.querySelector('#trend-seg').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-n]');
+    if (!b) return;
+    months = Math.min(Number(b.dataset.n), full.length);
+    draw();
+  });
+  bd.querySelector('#trend-close').addEventListener('click', close);
+  draw();
 }
 
 async function openCategoryTxModal(categoryId, categoryName, onClose) {
