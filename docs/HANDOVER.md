@@ -100,14 +100,6 @@ per cause esterne, dirlo e proporre il rimedio invece di forzare; mai segreti ne
   senza id = nuova, non nominate = eliminate), tutto in una transazione.
 - **Indicatori dashboard** (`insights` in `/api/summary/overview`): picchi **escludendo le spese fisse**;
   stima di fine mese dal 5° giorno; media dei mesi nel grafico solo sui mesi con movimenti.
-- **Grafica**: superfici grigie neutre con una sfumatura calda, **un solo accento** (`--brand`, arancio del
-  logo) usato per azione primaria, selezione e «ultimo periodo» nei grafici; verde/rosso (`--income`,
-  `--expense`) solo per entrate e uscite; `--tone-a/--tone-b` per le coppie neutre (Personale/Casa,
-  fisse/variabili). Niente gradienti di tinta, glow, emoji nell'interfaccia, maiuscolo con tracking,
-  pesi sopra 500/600; spaziature su griglia da 4px, curva `--ease`, transizioni solo su colore/sfondo/
-  trasformazione. Due dashboard: **G-Flash** (predefinita) e **Classic**, scelte in Impostazioni
-  (`localStorage` `soldi_dash_ui`): ogni modifica grafica va fatta su entrambe. Importi sempre con le
-  migliaia (`fmtEur` in `charts.js`).
 - **Sicurezza di sessione**: JWT HS256 (7 giorni, nessuna revoca), cookie `sameSite=lax`; in produzione
   l'app **non parte** con `JWT_SECRET` mancante, corto o di esempio.
 - Nessun framework, nessun build lato client, query SQL sempre parametrizzate, `escapeHtml` su ogni dato
