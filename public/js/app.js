@@ -2466,6 +2466,24 @@ async function viewImpostazioni(main) {
     })
   );
 
+  // Stile Dashboard (G-Flash / Classic): la scelta resta in questo dispositivo (localStorage).
+  main.querySelector('#dash-ui-seg')?.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-ui]');
+    if (!b) return;
+    const ui = b.dataset.ui === 'classic' ? 'classic' : 'g-flash';
+    state.dashUI = ui;
+    try {
+      localStorage.setItem('soldi_dash_ui', ui);
+    } catch {
+      /* archivio non disponibile: la scelta vale solo fino alla chiusura */
+    }
+    main.querySelectorAll('#dash-ui-seg button').forEach((x) => x.classList.toggle('active', x === b));
+    main.querySelector('#dash-ui-desc').textContent =
+      ui === 'classic'
+        ? 'Modalità Classic: il layout originale di Soldi con le 2 card entrate/uscite e i grafici standard.'
+        : 'Modalità G-Flash: cockpit moderno con 4 KPI in evidenza, grafici interattivi e pulsante movimento rapido.';
+  });
+
   const statusEl = main.querySelector('#update-status');
   const doBtn = main.querySelector('#do-update');
   main.querySelector('#check-update')?.addEventListener('click', async (e) => {
