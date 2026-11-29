@@ -68,7 +68,7 @@ const fmtEur0 = (n) =>
  * series: [{ label, income, expense }]
  */
 export function bars(series, { width = 640, height = 200, avgExpense = null, labelMax = true } = {}) {
-  // Verde e rosso come nel resto dell'app; l'ultimo periodo (quello in corso) a piena intensità, gli altri attenuati.
+  // Neutri per tutto il periodo, accento solo sulle uscite dell'ultimo periodo (quello in corso).
   // più spazio in alto: serve per il valore sopra la barra più alta
   const pad = { top: 12, right: labelMax ? 56 : 8, bottom: 28, left: 8 };
   const iw = width - pad.left - pad.right;
@@ -101,9 +101,9 @@ export function bars(series, { width = 640, height = 200, avgExpense = null, lab
           <title>${titleText}</title>
           ${valueLabel}
           <rect x="${x - barW - gap / 2}" y="${pad.top + ih - ih1}" width="${barW}" height="${Math.max(0, ih1)}"
-                rx="4" fill="var(--income)" opacity="${i === lastIdx ? 1 : 0.5}"></rect>
+                rx="3" fill="var(--tone-b)"></rect>
           <rect x="${x + gap / 2}" y="${pad.top + ih - eh1}" width="${barW}" height="${Math.max(0, eh1)}"
-                rx="4" fill="var(--expense)" opacity="${i === lastIdx ? 1 : 0.5}"></rect>
+                rx="3" fill="${i === lastIdx ? 'var(--brand)' : 'var(--tone-a)'}"></rect>
           ${
             showLabel
               ? `<text x="${x}" y="${height - 8}" text-anchor="middle" fill="var(--ink-faint)" font-size="11">${escapeHtml(
@@ -130,7 +130,6 @@ export function bars(series, { width = 640, height = 200, avgExpense = null, lab
          role="img" aria-label="Andamento entrate e uscite">
       <line x1="${pad.left}" y1="${pad.top + ih}" x2="${width - pad.right}" y2="${pad.top + ih}"
             stroke="var(--line)" stroke-width="1" />
-      ${[0.33, 0.66].map((f) => `<line class="grid-line" x1="${pad.left}" x2="${width - pad.right}" y1="${pad.top + ih * f}" y2="${pad.top + ih * f}" />`).join('')}
       ${avgLine}
       ${cols}
     </svg>`;

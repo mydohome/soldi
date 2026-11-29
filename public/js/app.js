@@ -2781,7 +2781,7 @@ function fixedShareBlock(ins) {
 
 // Legenda del grafico andamento: neutra, con l'accento solo sul periodo in corso.
 function trendKeys(avg) {
-  return `<div class="keys"><span><i class="k-income"></i>Entrate</span><span><i class="k-expense"></i>Uscite</span>${
+  return `<div class="keys"><span><i class="k-income"></i>Entrate</span><span><i class="k-expense"></i>Uscite</span><span><i class="k-now"></i>Ultimo periodo</span>${
     avg > 0 ? `<span><i class="k-avg"></i>Media uscite ${fmtEur(avg)}</span>` : ''
   }</div>`;
 }
