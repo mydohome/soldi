@@ -2648,6 +2648,9 @@ async function viewImpostazioni(main) {
         doBtn.disabled = false;
         return;
       }
+      if (r.deps === 'rebuild_needed') {
+        alert('Questa versione cambia le dipendenze: per completare l’aggiornamento esegui ./soldi update sul server.');
+      }
       statusEl.textContent = `Aggiornato a ${r.to}. Riavvio in corso, attendo che l’app torni online…`;
       // poll health then version
       for (let i = 0; i < 60; i++) {
