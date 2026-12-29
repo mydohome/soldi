@@ -26,6 +26,7 @@ setup() {
 }
 
 head_of() { git -C "$HOME_DIR/app" rev-parse HEAD; }
+# shellcheck disable=SC2120  # "$@" inoltra eventuali opzioni, oggi nessun test ne passa
 update() { "$OPS_REAL/update.sh" "$@" >"$SB/out" 2>&1; echo $?; }
 downgrade() { "$OPS_REAL/downgrade.sh" "$@" >"$SB/out" 2>&1; echo $?; }
 
