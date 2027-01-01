@@ -166,8 +166,8 @@ Da fare (non urgente, in ordine di valore):
   (**cambio di versione maggiore del database: richiede dump/ripristino, non basta riavviare**),
   #63 `node` 24→26, #57 `csv-parse` 7 e #59 `node-cron` 4 (cambi maggiori), #55 `helmet` 8, #70 `dotenv` 18,
   #56 `csv-stringify`, #81 `actions/setup-node`. #29 è una vecchia PR di README.
-- **Finanziamenti in «Da pagare»** (discusso, non ancora richiesto): finanziaria, prezzo, anticipo e data di
-  acquisto sul piano; scelta tra **addebito manuale** (come oggi) e **automatico** (alla scadenza si crea il
+- **Finanziamenti** (discusso, implementazione non ancora richiesta): **terza scheda di «Spese fisse»**, dopo
+  Ricorrenti e Da pagare (scelta dell'utente). Finanziaria, prezzo, anticipo e data di acquisto; scelta tra **addebito manuale** (come oggi) e **automatico** (alla scadenza si crea il
   movimento e la rata risulta pagata, senza arretrati prima dell'attivazione; se si elimina il movimento non
   va ricreato); calendario iPhone a cui iscriversi. Esiste un'app derivata, «Soldi Rate» (repository
   separato e privato), da cui riusare calendario e resoconto.
