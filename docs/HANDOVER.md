@@ -138,8 +138,10 @@ della macchina), `restore-test`, `offsite`, `notify-test`, `logs web`, `diag`. D
   automaticamente anche `origin/main` su GitHub tramite commit di revert pulito.
 - Non ancora configurati in produzione: notifiche **Telegram** (`ops.env`, `./soldi notify-test`) e copia
   fuori macchina **restic** (`./soldi offsite --init`, mai provata su un server reale).
-- Immagine: `node:24-alpine`, npm 12, `undici` incorporato in npm sostituito con una versione corretta
-  (togliere la sostituzione quando npm ne incorpora una ≥ 6.29.1).
+- Immagine: `node:24-alpine` **senza npm** (le librerie che incorpora, `tar` in testa, hanno vulnerabilità
+  non correggibili dall'esterno). Le dipendenze si installano in uno stadio di build; `npm run <script>`
+  resta grazie a `docker/npm`. `npm ci`/`npm install` nel container non esistono. `package.json` forza
+  `unzipper` 0.12.5 (dipendenza di `exceljs`): togliere l'`overrides` quando `exceljs` la richiede da sé.
 
 ## 7. Sicurezza: stato dopo l'audit del 2026-10-27
 
@@ -185,7 +187,7 @@ Da fare (non urgente, in ordine di valore):
   altrimenti la SPA resta bloccata sul caricamento.
 - Cancellare il ramo base di una PR impilata chiude la PR figlia (è successo con #49 → #50).
 - Il pulsante «Aggiorna» dell'app fa solo `git pull` + riavvio: **non** installa nuove dipendenze né ricostruisce
-  l'immagine; per Dockerfile/pacchetti serve `./soldi update`.
+  l'immagine; per Dockerfile/pacchetti serve `./soldi update` (se cambiano i pacchetti l'app avvisa).
 - `[hidden]` è sovrascritto da `display:flex/grid`: nel CSS c'è `[hidden]{display:none!important}`.
 - Nei test con date, evitare giorni «di oggi» fissi: usare date relative (`day(offset)`) o mesi passati.
 

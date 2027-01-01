@@ -12,6 +12,7 @@ on:
       - 'src/backup/**'
       - 'src/db/**'
       - 'Dockerfile'
+      - 'docker/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/ops.yml'
@@ -22,6 +23,7 @@ on:
       - 'src/backup/**'
       - 'src/db/**'
       - 'Dockerfile'
+      - 'docker/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/ops.yml'
@@ -36,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: shellcheck
-        run: shellcheck -S warning -x ops/*.sh ops/soldi ops/tests/*.sh scripts/update.sh
+        run: shellcheck -S warning -x ops/*.sh ops/soldi ops/tests/*.sh scripts/update.sh docker/npm
       - name: Test degli script (stub, senza Docker reale)
         run: bash ops/tests/run.sh
 

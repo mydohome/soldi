@@ -96,9 +96,10 @@ router.get(
 
 /**
  * Pull origin/main and restart. src/ and public/ are bind-mounted, so the
- * restarted process runs the new code. Dependency changes trigger `npm ci`.
+ * restarted process runs the new code.
  * The container is restarted by compose (`restart: unless-stopped`).
- * Image/Dockerfile changes still need `./scripts/update.sh` on the server.
+ * Image/Dockerfile/dependency changes still need `./soldi update` on the server:
+ * the image has no npm (see Dockerfile), so the answer only says a rebuild is needed.
  */
 router.post(
   '/update',
@@ -128,24 +129,13 @@ router.post(
       return res.json({ updated: false, message: 'Già all’ultima versione.', shaShort: after.slice(0, 7) });
     }
 
-    // Reinstall deps only if the lockfile changed in this pull.
+    // Le dipendenze stanno nell'immagine: se sono cambiate lo si dice, non si installano qui.
     let deps = 'unchanged';
     try {
       const changed = await git(['diff', '--name-only', before, after]);
-      if (/(^|\n)package(-lock)?\.json/.test(changed)) {
-        deps = 'installing';
-        await new Promise((resolve, reject) =>
-          execFile(
-            'npm',
-            ['ci', '--omit=dev', '--no-audit', '--no-fund'],
-            { cwd: '/app', timeout: 240000 },
-            (e) => (e ? reject(e) : resolve())
-          )
-        );
-        deps = 'installed';
-      }
-    } catch (err) {
-      throw httpError(500, 'deps_failed', `Aggiornamento dipendenze non riuscito: ${err.message}`);
+      if (/(^|\n)package(-lock)?\.json/.test(changed)) deps = 'rebuild_needed';
+    } catch {
+      /* il codice è già aggiornato: si riavvia comunque */
     }
 
     res.status(202).json({ updated: true, restarting: true, from: before.slice(0, 7), to: after.slice(0, 7), deps });
