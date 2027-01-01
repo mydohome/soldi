@@ -2,7 +2,7 @@
 
 Scopo: ripartire in una nuova chat **senza rileggere tutto il repository**. Questo file dice che cosa
 esiste, come si lavora, dove sta ogni cosa e che cosa resta da fare. Aggiornato al 2027-01-01
-(`main` include le PR fino alla #80; lo stato delle PR aperte è al §8).
+(`main` include le PR fino alla #80 e la #82; lo stato delle PR aperte è al §8).
 
 **Regola per risparmiare token:** leggi questo file, poi apri **solo** i file della funzione che tocchi
 (mappa al §4). Non leggere per intero `README.md` (~45 KB), `docs/OPERATIONS.md` o
@@ -160,8 +160,8 @@ Da fare (non urgente, in ordine di valore):
 ## 8. Backlog e PR aperte
 
 - Ultima funzione unita: #80 (dashboard, Andamento a righe nella card e colonne nel pop-up).
-- Aperta: #82, sicurezza dell'immagine (la scansione settimanale è rossa da dicembre). Da unire solo su
-  richiesta, poi `./soldi update`.
+- Unita anche la #82: sicurezza dell'immagine (senza npm, `unzipper` 0.12.5), che corregge la scansione
+  settimanale rossa da dicembre. Sul server richiede `./soldi update`.
 - Dependabot, da valutare una per una (non unire alla cieca): #73 `postgres` 16→19
   (**cambio di versione maggiore del database: richiede dump/ripristino, non basta riavviare**),
   #63 `node` 24→26, #57 `csv-parse` 7 e #59 `node-cron` 4 (cambi maggiori), #55 `helmet` 8, #70 `dotenv` 18,
