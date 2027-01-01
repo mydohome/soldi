@@ -217,3 +217,25 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_installment_tx ON payment_installments (tra
 CREATE INDEX IF NOT EXISTS idx_payplan_user ON payment_plans (user_id);
 CREATE INDEX IF NOT EXISTS idx_payinst_plan ON payment_installments (plan_id, due_on);
 CREATE INDEX IF NOT EXISTS idx_payinst_user_due ON payment_installments (user_id, due_on) WHERE transaction_id IS NULL;
+
+-- Finanziamenti: piani con kind = 'financing' (terza scheda di Spese fisse). In più hanno finanziaria,
+-- prezzo, anticipo, data di acquisto e l'addebito automatico (auto_debit_from = giorno di attivazione,
+-- NULL = manuale). prior_count/prior_cents: rate già pagate prima di usare Soldi, senza movimento.
+ALTER TABLE payment_plans ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'plan' CHECK (kind IN ('plan', 'financing'));
+ALTER TABLE payment_plans ADD COLUMN IF NOT EXISTS lender TEXT NOT NULL DEFAULT '';
+ALTER TABLE payment_plans ADD COLUMN IF NOT EXISTS price_cents BIGINT CHECK (price_cents > 0);
+ALTER TABLE payment_plans ADD COLUMN IF NOT EXISTS down_payment_cents BIGINT NOT NULL DEFAULT 0 CHECK (down_payment_cents >= 0);
+ALTER TABLE payment_plans ADD COLUMN IF NOT EXISTS purchased_on DATE;
+ALTER TABLE payment_plans ADD COLUMN IF NOT EXISTS auto_debit_from DATE;
+ALTER TABLE payment_plans ADD COLUMN IF NOT EXISTS prior_count INTEGER NOT NULL DEFAULT 0 CHECK (prior_count >= 0);
+ALTER TABLE payment_plans ADD COLUMN IF NOT EXISTS prior_cents BIGINT NOT NULL DEFAULT 0 CHECK (prior_cents >= 0);
+ALTER TABLE payment_installments ADD COLUMN IF NOT EXISTS auto_skip BOOLEAN NOT NULL DEFAULT false;
+
+-- Una rata che perde il movimento (eliminato o scollegato) non va riaddebitata in automatico.
+CREATE OR REPLACE FUNCTION installment_unlinked() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.transaction_id IS NOT NULL AND NEW.transaction_id IS NULL THEN NEW.auto_skip := true; END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER trg_installment_unlinked BEFORE UPDATE OF transaction_id ON payment_installments
+  FOR EACH ROW EXECUTE FUNCTION installment_unlinked();

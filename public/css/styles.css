@@ -692,6 +692,7 @@ button { cursor: pointer; }
   accent-color: var(--brand);
 }
 .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+.row-2 > .field { min-width: 0; } /* due campi numerici affiancati non devono sporgere */
 @media (max-width: 560px) { .row-2 { grid-template-columns: 1fr; } }
 
 /* ---------- Modal ---------- */
@@ -1014,6 +1015,10 @@ code.block {
 
 .fisse-tabs { margin-top: 4px; }
 .fisse-tabs button { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 480px) {
+  .fisse-tabs { display: flex; }
+  .fisse-tabs button { flex: 1 0 auto; justify-content: center; gap: 4px; padding-inline: 6px; font-size: 0.85rem; white-space: nowrap; }
+}
 .tab-count {
   display: inline-grid; place-content: center; min-width: 18px; height: 18px; padding: 0 5px;
   border-radius: 999px; background: var(--expense); color: #fff; font-size: 0.7rem; font-weight: 700;
@@ -1053,6 +1058,9 @@ code.block {
 .plan-head .cat { color: var(--ink-faint); font-size: 0.8rem; }
 .plan-head .row-tail { display: flex; align-items: center; gap: 6px; flex: none; }
 .plan-card .late { color: var(--expense); }
+.fin-facts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; font-size: 0.82rem; color: var(--ink-soft); }
+.fin-facts strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.auto-tag { flex: none; font-size: 0.78rem; color: var(--ink-soft); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; }
 .plan-insts { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
 .plan-insts > summary { cursor: pointer; font-size: 0.85rem; font-weight: 600; color: var(--ink-soft); padding: 4px 0 6px; }
 .inst-row {

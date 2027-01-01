@@ -37,9 +37,9 @@ const SELECT_TX = `
          pi.id AS installment_id, pi.plan_id AS payment_plan_id, pp.name AS payment_plan_name,
          CASE WHEN pi.id IS NULL THEN NULL ELSE
            (SELECT COUNT(*)::int FROM payment_installments q
-             WHERE q.plan_id = pi.plan_id AND (q.due_on, q.id) <= (pi.due_on, pi.id)) END AS payment_number,
+             WHERE q.plan_id = pi.plan_id AND (q.due_on, q.id) <= (pi.due_on, pi.id)) + pp.prior_count END AS payment_number,
          CASE WHEN pi.id IS NULL THEN NULL ELSE
-           (SELECT COUNT(*)::int FROM payment_installments q WHERE q.plan_id = pi.plan_id) END AS payment_total
+           (SELECT COUNT(*)::int FROM payment_installments q WHERE q.plan_id = pi.plan_id) + pp.prior_count END AS payment_total
   FROM transactions t
   LEFT JOIN categories c ON c.id = t.category_id
   LEFT JOIN accounts   a ON a.id = t.account_id

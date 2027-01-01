@@ -1,5 +1,5 @@
-// Pagamenti programmati ("Da pagare"): bollettini a scadenza definita, pagati a mano.
-// Schermata dentro Spese fisse, pop-up all'apertura dell'app, badge sul menu, card in Dashboard.
+// Pagamenti programmati: "Da pagare" (bollettini pagati a mano) e "Finanziamenti" (acquisti a rate,
+// con addebito manuale o automatico). Due schede dentro Spese fisse, pop-up all'apertura dell'app, badge sul menu, card in Dashboard.
 // Riceve gli helper dell'app (modal, toast, …) da app.js per non creare dipendenze circolari.
 
 export function initPayments(ctx) {
@@ -18,6 +18,10 @@ export function initPayments(ctx) {
 
   /** Testo breve dello stato di una rata non pagata. */
   function statusText(i) {
+    if (i.autoDebit) {
+      if (i.status === 'today') return 'addebito oggi';
+      if (i.status === 'upcoming') return i.daysToDue === 1 ? 'addebito automatico domani' : `addebito automatico tra ${i.daysToDue} giorni`;
+    }
     if (i.status === 'overdue') return `scaduta da ${plural(i.daysOverdue, 'giorno', 'giorni')}`;
     if (i.status === 'today') return 'scade oggi';
     if (i.daysToDue === 1) return 'scade domani';
@@ -26,6 +30,11 @@ export function initPayments(ctx) {
 
   /* ------------------------------------------------------------ scadenze da segnalare + badge */
   state.due = { alert: [], upcoming: [], counts: { alert: 0, overdue: 0, upcoming: 0 } };
+  state.openFinancing = new Set(); // elenchi rate aperti: restano aperti dopo un pagamento
+
+  // Scheda in cui si trovano queste rate: «Finanziamenti» solo se sono tutte di finanziamenti.
+  const tabOf = (items) => (items.length && items.every((i) => i.kind === 'financing') ? 'finanziamenti' : 'pagare');
+  const TAB_NAME = { pagare: 'Da pagare', finanziamenti: 'Finanziamenti' };
 
   function setBadge(n) {
     document.querySelectorAll('.nav-link[href="#/fisse"], .tabbar button[data-view="fisse"]').forEach((el) => {
@@ -117,7 +126,7 @@ export function initPayments(ctx) {
        <div id="due-list"></div>
        <div class="modal-actions choice-actions">
          <button type="button" class="btn ghost" id="due-later">Più tardi</button>
-         <button type="button" class="btn primary" id="due-go">Vai a «Da pagare»</button>
+         <button type="button" class="btn primary" id="due-go">Vai a «${TAB_NAME[tabOf(state.due.alert)]}»</button>
        </div>`,
       () => {
         state.duePopupOpen = false;
@@ -160,8 +169,9 @@ export function initPayments(ctx) {
     });
     bd.querySelector('#due-later').addEventListener('click', close);
     bd.querySelector('#due-go').addEventListener('click', () => {
+      const tab = tabOf(state.due.alert);
       close();
-      goToFisse('pagare');
+      goToFisse(tab);
     });
   }
 
@@ -195,7 +205,11 @@ export function initPayments(ctx) {
               <div class="ticks" role="img" aria-label="Rata ${i.number} di ${i.total}">${Array.from({ length: i.total }, (_, k) => `<i class="${k + 1 < i.number ? 'done' : k + 1 === i.number ? 'now' : ''}"></i>`).join('')}</div>
             </div>
             <div class="due-amount">${fmtEur(i.amount)}</div>
-            <button type="button" class="btn ${i.status === 'upcoming' ? '' : 'primary'} due-pay">Paga</button>
+            ${
+              i.autoDebit && i.status === 'upcoming'
+                ? '<span class="auto-tag" title="La registra Soldi alla scadenza">Automatico</span>'
+                : `<button type="button" class="btn ${i.status === 'upcoming' ? '' : 'primary'} due-pay">Paga</button>`
+            }
           </div>`
           )
           .join('')}
@@ -205,7 +219,7 @@ export function initPayments(ctx) {
   function bindDueCard(main, onChange) {
     main.querySelector('#due-all')?.addEventListener('click', (e) => {
       e.preventDefault();
-      goToFisse('pagare');
+      goToFisse(tabOf([...state.due.alert, ...state.due.upcoming]));
     });
     main.querySelectorAll('#due-card .due-pay').forEach((b) =>
       b.addEventListener('click', () => {
@@ -216,13 +230,14 @@ export function initPayments(ctx) {
     );
   }
 
-  /* ------------------------------------------------------------ interruttore Ricorrenti | Da pagare */
+  /* ------------------------------------------------------------ interruttore delle tre schede */
   function fisseTabsHtml(active) {
-    const n = state.due.counts.alert;
+    const count = (kind) => state.due.alert.filter((i) => i.kind === kind).length;
+    const tab = (id, label, n = 0) =>
+      `<button data-tab="${id}" class="${active === id ? 'active' : ''}">${label}${n > 0 ? `<span class="tab-count">${n}</span>` : ''}</button>`;
     return `
       <div class="segment fisse-tabs" id="fisse-tabs">
-        <button data-tab="ricorrenti" class="${active === 'ricorrenti' ? 'active' : ''}">Ricorrenti</button>
-        <button data-tab="pagare" class="${active === 'pagare' ? 'active' : ''}">Da pagare${n > 0 ? `<span class="tab-count">${n}</span>` : ''}</button>
+        ${tab('ricorrenti', 'Ricorrenti')}${tab('pagare', 'Da pagare', count('plan'))}${tab('finanziamenti', 'Finanziamenti', count('financing'))}
       </div>`;
   }
   function bindFisseTabs(main) {
@@ -351,7 +366,8 @@ export function initPayments(ctx) {
     });
   }
 
-  async function openPlanModal(plan = null, onChange) {
+  async function openPlanModal(plan = null, onChange, kind = plan?.kind || 'plan') {
+    const fin = kind === 'financing';
     const cats = state._categories || (await api.categories()).categories;
     const accounts = state._accounts || (await api.accounts()).accounts;
     state._categories = cats;
@@ -359,14 +375,41 @@ export function initPayments(ctx) {
     const editing = !!plan;
     const p = plan || { name: '', categoryId: null, accountId: accounts[0]?.id ?? null, scope: 'home', note: '' };
     const firstDefault = addDaysISO(today(), 30);
+    const noun = fin ? 'finanziamento' : 'piano di pagamento';
+    const priorCount = plan?.priorCount || 0; // rate pagate prima di Soldi: la numerazione parte da lì
 
     const { bd, close } = modal(`
-      <h2>${editing ? 'Modifica piano di pagamento' : 'Nuovo piano di pagamento'}</h2>
+      <h2>${editing ? `Modifica ${noun}` : `Nuovo ${noun}`}</h2>
       <form id="plan-form">
         <div class="field">
           <label for="pname">Nome</label>
-          <input id="pname" name="name" required maxlength="80" value="${escapeHtml(p.name)}" placeholder="Es. Condominio lavori straordinari" />
+          <input id="pname" name="name" required maxlength="80" value="${escapeHtml(p.name)}" placeholder="${fin ? 'Es. Lavatrice, divano, auto' : 'Es. Condominio lavori straordinari'}" />
         </div>
+        ${
+          fin
+            ? `
+        <div class="row-2">
+          <div class="field">
+            <label for="flender">Finanziaria</label>
+            <input id="flender" name="lender" maxlength="80" value="${escapeHtml(p.lender || '')}" placeholder="Facoltativa" />
+          </div>
+          <div class="field">
+            <label for="fdate">Data di acquisto</label>
+            <input id="fdate" name="purchasedOn" type="date" value="${p.purchasedOn || ''}" />
+          </div>
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label for="fprice">Prezzo (€)</label>
+            <input id="fprice" name="price" type="number" step="0.01" min="0.01" inputmode="decimal" value="${p.price ?? ''}" placeholder="Facoltativo" />
+          </div>
+          <div class="field">
+            <label for="fdown">Anticipo (€)</label>
+            <input id="fdown" name="downPayment" type="number" step="0.01" min="0" inputmode="decimal" value="${p.downPayment || ''}" placeholder="0" />
+          </div>
+        </div>`
+            : ''
+        }
         ${catField('pcat', 'Categoria', 'categoryId')}
         <div class="field">
           <label for="pacc2">Conto</label>
@@ -389,10 +432,25 @@ export function initPayments(ctx) {
           <label for="pnote2">Nota</label>
           <input id="pnote2" name="note" maxlength="280" value="${escapeHtml(p.note || '')}" placeholder="Facoltativa" />
         </div>
+        ${
+          fin
+            ? `
+        <div class="field">
+          <label>Addebito</label>
+          <div class="segment" id="debit-seg">
+            <button type="button" data-auto="0" class="${p.autoDebit ? '' : 'active'}">Manuale</button>
+            <button type="button" data-auto="1" class="${p.autoDebit ? 'active' : ''}">Automatico</button>
+          </div>
+          <span class="muted" id="debit-hint" style="font-size:.82rem"></span>
+        </div>`
+            : ''
+        }
         <h3 class="plan-gen-title">Rate</h3>
         ${
           editing
-            ? ''
+            ? priorCount
+              ? `<p class="muted" style="font-size:.82rem;margin:0 0 8px">${plural(priorCount, 'rata pagata', 'rate pagate')} prima di Soldi (${fmtEur(plan.priorAmount)}).</p>`
+              : ''
             : `
         <div class="segment" id="gmode-seg" style="margin-bottom:14px">
           <button type="button" data-m="each" class="active">Importo di ogni rata</button>
@@ -424,6 +482,15 @@ export function initPayments(ctx) {
             </select>
           </div>
         </div>
+        ${
+          fin
+            ? `<div class="field">
+          <label for="gpaid">Rate già pagate</label>
+          <input id="gpaid" type="number" min="0" max="119" inputmode="numeric" value="0" />
+          <span class="muted" style="font-size:.82rem">Le prime rate, pagate prima di usare Soldi: contano nell'avanzamento, senza creare movimenti.</span>
+        </div>`
+            : ''
+        }
         <button type="button" class="btn" id="gen-btn">Calcola le rate</button>
         <p class="muted" style="font-size:.82rem;margin:8px 0 0">Poi puoi correggere data e importo di ogni singola rata.</p>`
         }
@@ -433,7 +500,7 @@ export function initPayments(ctx) {
         <span class="error" id="plan-err"></span>
         <div class="modal-actions">
           <button type="button" class="btn ghost" id="plan-cancel">Annulla</button>
-          <button type="submit" class="btn primary" id="plan-save" ${editing ? '' : 'disabled'}>${editing ? 'Salva' : 'Crea piano'}</button>
+          <button type="submit" class="btn primary" id="plan-save" ${editing ? '' : 'disabled'}>${editing ? 'Salva' : fin ? 'Crea finanziamento' : 'Crea piano'}</button>
         </div>
       </form>`);
 
@@ -458,6 +525,24 @@ export function initPayments(ctx) {
     });
     form.querySelector('#plan-cancel').addEventListener('click', close);
 
+    let autoDebit = !!p.autoDebit;
+    const paintDebit = () => {
+      form.querySelector('#debit-hint').textContent = autoDebit
+        ? 'Soldi crea il movimento il giorno della scadenza, per le rate da oggi in poi.'
+        : 'Alla scadenza ricevi l’avviso e premi «Paga».';
+    };
+    if (fin) {
+      paintDebit();
+      form.querySelector('#debit-seg').addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        autoDebit = b.dataset.auto === '1';
+        form.querySelectorAll('#debit-seg button').forEach((x) => x.classList.toggle('active', x === b));
+        paintDebit();
+      });
+    }
+    const paidBefore = () => Math.max(0, Math.floor(Number(form.querySelector('#gpaid')?.value) || 0));
+
     // Tabella delle rate: in creazione la riempie il generatore, in modifica parte da tutte le rate del
     // piano (le pagate sono bloccate). Il totale si ricalcola a ogni modifica.
     let rows = editing
@@ -471,7 +556,8 @@ export function initPayments(ctx) {
     const totalOf = () => rows.reduce((sum, r) => sum + cents(r.amount), 0) / 100;
     const headHtml = () => {
       const paidN = rows.filter((r) => r.paid).length;
-      return `<span>${plural(rows.length, 'rata', 'rate')}${paidN ? ` · ${paidN} pagate` : ''}</span><strong>Totale ${fmtEur(totalOf())}</strong>`;
+      const before = editing ? 0 : Math.min(paidBefore(), rows.length);
+      return `<span>${plural(rows.length, 'rata', 'rate')}${paidN ? ` · ${paidN} pagate` : ''}${before ? ` · ${before} già pagate` : ''}</span><strong>Totale ${fmtEur(totalOf())}</strong>`;
     };
     const nextMonthISO = (iso) => {
       const [y, m, d] = iso.split('-').map(Number);
@@ -485,15 +571,16 @@ export function initPayments(ctx) {
       table.innerHTML = `
         <div class="inst-edit-head">${headHtml()}</div>
         ${rows
-          .map(
-            (r, i) => `
+          .map((r, i) => {
+            const done = r.paid || (!editing && i < paidBefore());
+            return `
           <div class="inst-edit-row ${r.paid ? 'paid' : ''}" data-i="${i}">
-            <span class="inst-num" ${r.paid ? 'title="Pagata"' : ''}>${r.paid ? icons.check : i + 1}</span>
+            <span class="inst-num" ${done ? 'title="Pagata"' : ''}>${done ? icons.check : priorCount + i + 1}</span>
             <input type="date" class="ir-date" value="${r.dueOn}" aria-label="Scadenza rata ${i + 1}" ${r.paid ? 'disabled' : ''} />
             <input type="number" class="ir-amount" step="0.01" min="0.01" inputmode="decimal" value="${r.amount}" aria-label="Importo rata ${i + 1}" ${r.paid ? 'disabled' : ''} />
             <button type="button" class="icon-btn ir-del" aria-label="Rimuovi rata ${i + 1}" ${r.paid || rows.length === 1 ? 'disabled' : ''}>${icons.trash}</button>
-          </div>`
-          )
+          </div>`;
+          })
           .join('')}`;
     };
     table.addEventListener('input', (e) => {
@@ -529,7 +616,12 @@ export function initPayments(ctx) {
         mode = b.dataset.m;
         form.querySelectorAll('#gmode-seg button').forEach((x) => x.classList.toggle('active', x === b));
         form.querySelector('#gamount-label').textContent = mode === 'total' ? 'Totale da dividere (€)' : 'Importo di ogni rata (€)';
+        // Finanziamento a tasso zero: il totale da dividere è il prezzo meno l'anticipo.
+        const amountEl = form.querySelector('#gamount');
+        const financed = Number(form.querySelector('#fprice')?.value || 0) - Number(form.querySelector('#fdown')?.value || 0);
+        if (mode === 'total' && !amountEl.value && financed > 0) amountEl.value = financed.toFixed(2);
       });
+      form.querySelector('#gpaid')?.addEventListener('input', () => rows.length && renderTable());
       form.querySelector('#gen-btn').addEventListener('click', async () => {
         errEl.textContent = '';
         const amount = Number(form.querySelector('#gamount').value);
@@ -564,6 +656,16 @@ export function initPayments(ctx) {
         scope,
         note: fd.note || '',
       };
+      if (fin) {
+        Object.assign(body, {
+          lender: fd.lender || '',
+          purchasedOn: fd.purchasedOn || null,
+          price: fd.price ? Number(fd.price) : null,
+          downPayment: Number(fd.downPayment) || 0,
+          autoDebit,
+        });
+        if (!editing) Object.assign(body, { kind, paidCount: paidBefore() });
+      }
       // In modifica si inviano solo le rate non pagate (con id = aggiorna, senza = nuova; le tolte si eliminano).
       const sent = rows.filter((r) => !r.paid);
       if (sent.some((r) => !r.dueOn || !(Number(r.amount) > 0))) {
@@ -577,7 +679,8 @@ export function initPayments(ctx) {
         if (editing) await api.patch(`/api/payments/${plan.id}`, body);
         else await api.post('/api/payments', body);
         close();
-        toast(editing ? 'Piano aggiornato' : 'Piano creato');
+        const what = fin ? 'Finanziamento' : 'Piano';
+        toast(`${what} ${editing ? 'aggiornato' : 'creato'}`);
         await onChange();
       } catch (ex) {
         errEl.textContent = ex.details?.[0]?.message || ex.message;
@@ -625,8 +728,90 @@ export function initPayments(ctx) {
     await load();
   }
 
-  /* ------------------------------------------------------------ schermata «Da pagare» */
-  async function viewDaPagare(main) {
+  /* ------------------------------------------------------------ schermate «Da pagare» e «Finanziamenti» */
+  function planStats(plans) {
+    const unpaid = plans.flatMap((p) => p.installments.filter((i) => !i.paid));
+    const overdue = unpaid.filter((i) => i.status === 'overdue');
+    const soon = unpaid.filter((i) => i.status !== 'overdue' && i.daysToDue <= 30);
+    return `
+      <div class="card stat expense">
+        <span class="label">Scaduto</span>
+        <span class="value">${fmtEur(sum(overdue))}</span>
+        <span class="sub">${overdue.length ? plural(overdue.length, 'rata scaduta', 'rate scadute') : 'nessuna rata scaduta'}</span>
+      </div>
+      <div class="card stat">
+        <span class="label">Entro 30 giorni</span>
+        <span class="value">${fmtEur(sum(soon))}</span>
+        <span class="sub">${soon.length ? plural(soon.length, 'rata in arrivo', 'rate in arrivo') : 'nessuna in arrivo'}</span>
+      </div>`;
+  }
+
+  function financingStats(plans) {
+    const active = plans.filter((p) => !p.progress.completed);
+    const residual = active.reduce((s, p) => s + Math.round(p.progress.remainingAmount * 100), 0) / 100;
+    const lastDue = active.flatMap((p) => p.installments.map((i) => i.dueOn)).sort().pop();
+    const month = today().slice(0, 7);
+    const ofMonth = plans.flatMap((p) => p.installments.filter((i) => i.dueOn.startsWith(month)));
+    const toPay = ofMonth.filter((i) => !i.paid);
+    const monthTotal = ofMonth.reduce((s, i) => s + Math.round((i.paid ? i.paidAmount : i.amount) * 100), 0) / 100;
+    return `
+      <div class="card stat">
+        <span class="label">Residuo da pagare</span>
+        <span class="value">${fmtEur(residual)}</span>
+        <span class="sub">${
+          active.length ? `${plural(active.length, 'finanziamento in corso', 'finanziamenti in corso')} · fino al ${dmy(lastDue)}` : 'nessun finanziamento in corso'
+        }</span>
+      </div>
+      <div class="card stat">
+        <span class="label">Rate di questo mese</span>
+        <span class="value">${fmtEur(monthTotal)}</span>
+        <span class="sub">${
+          ofMonth.length ? `${plural(toPay.length, 'rata', 'rate')} da pagare su ${ofMonth.length}` : 'nessuna rata questo mese'
+        }</span>
+      </div>`;
+  }
+  const sum = (list) => list.reduce((s, i) => s + Math.round(i.amount * 100), 0) / 100;
+
+  const financingFacts = (p) => {
+    const facts = [
+      ['Addebito', p.autoDebit ? 'automatico' : 'manuale'],
+      ['Acquistato il', p.purchasedOn && dmy(p.purchasedOn)],
+      ['Prezzo', p.price != null && fmtEur(p.price)],
+      ['Anticipo', p.downPayment > 0 && fmtEur(p.downPayment)],
+      ['Costo totale', fmtEur(p.totalCost)],
+      ['Costo del finanziamento', p.extraCost > 0 && fmtEur(p.extraCost)],
+    ];
+    return `<div class="fin-facts">${facts
+      .filter(([, v]) => v)
+      .map(([k, v]) => `<span>${k} <strong>${v}</strong></span>`)
+      .join('')}</div>`;
+  };
+
+  const SCREENS = {
+    plan: {
+      tab: 'pagare',
+      subtitle: 'Bollettini e pagamenti a scadenza, da registrare quando li paghi',
+      add: 'Nuovo piano',
+      stats: planStats,
+      empty: 'Nessun piano di pagamento. Aggiungi le rate di un bollettino, ad esempio i lavori del condominio.',
+      note: 'Qui non parte nessun addebito automatico: quando paghi un bollettino premi «Paga» sulla rata e si crea il movimento di spesa. All\'apertura dell\'app un avviso ti ricorda le rate scadute, finché non le registri. Se elimini il movimento, la rata torna da pagare.',
+    },
+    financing: {
+      tab: 'finanziamenti',
+      subtitle: 'Acquisti a rate, con l’avanzamento di ogni finanziamento',
+      add: 'Nuovo finanziamento',
+      stats: financingStats,
+      empty: 'Nessun finanziamento. Aggiungi un acquisto a rate, ad esempio un elettrodomestico o l’auto.',
+      note: 'Con l’addebito manuale premi «Paga» quando paghi la rata; con quello automatico il movimento si crea da solo alla scadenza. Se la banca respinge un addebito, elimina il movimento: la rata torna da pagare e non viene ricreata. Prezzo e anticipo sono informativi e non creano movimenti. Se la stessa rata è anche tra le Ricorrenti, tienila in un posto solo.',
+    },
+  };
+
+  const viewDaPagare = (main) => viewPlans(main, 'plan');
+  const viewFinanziamenti = (main) => viewPlans(main, 'financing');
+
+  async function viewPlans(main, kind) {
+    const screen = SCREENS[kind];
+    const fin = kind === 'financing';
     let data;
     try {
       [data] = await Promise.all([api.payments(), refreshDue()]);
@@ -634,13 +819,8 @@ export function initPayments(ctx) {
       main.innerHTML = `<div class="empty">Errore nel caricamento: ${escapeHtml(e.message)}</div>`;
       return;
     }
-    const { plans } = data;
+    const plans = data.plans.filter((p) => p.kind === kind);
     const reload = () => refreshView();
-
-    const unpaid = plans.flatMap((p) => p.installments.filter((i) => !i.paid));
-    const overdue = unpaid.filter((i) => i.status === 'overdue');
-    const soon = unpaid.filter((i) => i.status !== 'overdue' && i.daysToDue <= 30);
-    const sum = (list) => list.reduce((s, i) => s + Math.round(i.amount * 100), 0) / 100;
 
     const instRow = (plan, i) => `
       <div class="inst-row ${i.status}" data-inst="${i.id}" data-plan="${plan.id}">
@@ -666,19 +846,21 @@ export function initPayments(ctx) {
 
     const planCard = (p) => {
       const g = p.progress;
+      const open = fin ? state.openFinancing.has(p.id) || g.overdueCount > 0 : !g.completed;
       return `
       <div class="card plan-card ${g.completed ? 'is-done' : ''}" data-plan="${p.id}">
         <div class="plan-head">
           <span class="dot" style="background:${p.categoryColor || 'var(--brand)'}"></span>
           <button type="button" class="meta plan-title show-moves" title="Vedi i movimenti collegati">
             <div class="name">${escapeHtml(p.name)} ${scopeBadge(p.scope)}</div>
-            <div class="cat">${[p.categoryName, p.accountName, p.note].filter(Boolean).map(escapeHtml).join(' · ') || '&nbsp;'}</div>
+            <div class="cat">${[p.lender, p.categoryName, p.accountName, p.note].filter(Boolean).map(escapeHtml).join(' · ') || '&nbsp;'}</div>
           </button>
           <div class="row-tail">
-            <button type="button" class="icon-btn edit-plan" aria-label="Modifica piano">${icons.edit}</button>
-            <button type="button" class="icon-btn del-plan" aria-label="Elimina piano">${icons.trash}</button>
+            <button type="button" class="icon-btn edit-plan" aria-label="Modifica ${fin ? 'finanziamento' : 'piano'}">${icons.edit}</button>
+            <button type="button" class="icon-btn del-plan" aria-label="Elimina ${fin ? 'finanziamento' : 'piano'}">${icons.trash}</button>
           </div>
         </div>
+        ${fin ? financingFacts(p) : ''}
         <div class="rule-progress ${g.completed ? 'is-done' : ''}">
           <div class="rule-progress-head">
             <span>${g.paidCount} di ${g.total} rate pagate${g.completed ? ' · <strong>Completato</strong>' : ''}</span>
@@ -694,10 +876,11 @@ export function initPayments(ctx) {
             <span>Pagato ${fmtEur(g.paidAmount)} di ${fmtEur(g.totalAmount)}</span>
             ${g.next ? `<span>Prossima: ${dmy(g.next.dueOn)}${g.overdueCount ? ` · <strong class="late">${plural(g.overdueCount, 'scaduta', 'scadute')}</strong>` : ''}</span>` : ''}
           </div>
-          <button type="button" class="btn ghost small show-moves">${icons.list}<span>Movimenti collegati (${g.paidCount})</span></button>
+          <button type="button" class="btn ghost small show-moves">${icons.list}<span>Movimenti collegati (${g.linkedCount})</span></button>
         </div>
-        <details class="plan-insts" ${g.completed ? '' : 'open'}>
+        <details class="plan-insts" ${open ? 'open' : ''}>
           <summary>Rate (${g.total})</summary>
+          ${p.priorCount ? `<p class="muted" style="font-size:.82rem;margin:0 0 4px">${plural(p.priorCount, 'rata pagata', 'rate pagate')} prima di Soldi: ${fmtEur(p.priorAmount)}.</p>` : ''}
           ${p.installments.map((i) => instRow(p, i)).join('')}
           <div class="inst-foot">
             <button type="button" class="btn ghost small add-inst">${icons.plus}<span>Aggiungi rata</span></button>
@@ -711,39 +894,27 @@ export function initPayments(ctx) {
     const page = h(`
       <div>
         <div class="page-head">
-          <div><h1>Spese fisse</h1><p>Bollettini e pagamenti a scadenza, da registrare quando li paghi</p></div>
+          <div><h1>Spese fisse</h1><p>${screen.subtitle}</p></div>
           <div style="display:flex;gap:8px">
-            <button class="btn primary" id="add-plan">${icons.plus}<span>Nuovo piano</span></button>
+            <button class="btn primary" id="add-plan">${icons.plus}<span>${screen.add}</span></button>
           </div>
         </div>
-        ${fisseTabsHtml('pagare')}
-        <div class="grid cols-2" style="margin:14px 0 6px">
-          <div class="card stat expense">
-            <span class="label">Scaduto</span>
-            <span class="value">${fmtEur(sum(overdue))}</span>
-            <span class="sub">${overdue.length ? plural(overdue.length, 'rata scaduta', 'rate scadute') : 'nessuna rata scaduta'}</span>
-          </div>
-          <div class="card stat">
-            <span class="label">Entro 30 giorni</span>
-            <span class="value">${fmtEur(sum(soon))}</span>
-            <span class="sub">${soon.length ? plural(soon.length, 'rata in arrivo', 'rate in arrivo') : 'nessuna in arrivo'}</span>
-          </div>
-        </div>
-        ${
-          plans.length
-            ? plans.map(planCard).join('')
-            : `<div class="card" style="margin-top:14px">${emptyState('Nessun piano di pagamento. Aggiungi le rate di un bollettino, ad esempio i lavori del condominio.')}</div>`
-        }
-        <p class="muted" style="font-size:.82rem;margin-top:10px">
-          Qui non parte nessun addebito automatico: quando paghi un bollettino premi «Paga» sulla rata e si
-          crea il movimento di spesa. All'apertura dell'app un avviso ti ricorda le rate scadute, finché non le registri.
-          Se elimini il movimento, la rata torna da pagare.
-        </p>
+        ${fisseTabsHtml(screen.tab)}
+        <div class="grid cols-2" style="margin:14px 0 6px">${screen.stats(plans)}</div>
+        ${plans.length ? plans.map(planCard).join('') : `<div class="card" style="margin-top:14px">${emptyState(screen.empty)}</div>`}
+        <p class="muted" style="font-size:.82rem;margin-top:10px">${screen.note}</p>
       </div>`);
     main.appendChild(page);
 
     bindFisseTabs(main);
-    main.querySelector('#add-plan').addEventListener('click', () => openPlanModal(null, reload));
+    main.querySelector('#add-plan').addEventListener('click', () => openPlanModal(null, reload, kind));
+    page.querySelectorAll('.plan-insts').forEach((d) =>
+      d.addEventListener('toggle', () => {
+        const id = plans.find((p) => String(p.id) === d.closest('.plan-card').dataset.plan)?.id;
+        if (d.open) state.openFinancing.add(id);
+        else state.openFinancing.delete(id);
+      })
+    );
     const planOf = (el) => plans.find((p) => String(p.id) === el.closest('.plan-card').dataset.plan);
     const instOf = (el) => {
       const p = planOf(el);
@@ -820,20 +991,21 @@ export function initPayments(ctx) {
       }
       if (t.classList.contains('del-plan')) {
         const plan = planOf(t);
-        const paid = plan.progress.paidCount;
+        const paid = plan.progress.linkedCount;
+        const noun = fin ? 'finanziamento' : 'piano';
         const ok = await choiceModal({
-          title: 'Eliminare il piano?',
-          body: `<p>Il piano «${escapeHtml(plan.name)}» e le sue ${plural(plan.progress.total - paid, 'rata non pagata', 'rate non pagate')} vengono eliminati.</p>
+          title: `Eliminare il ${noun}?`,
+          body: `<p>Il ${noun} «${escapeHtml(plan.name)}» e le sue ${plural(plan.progress.total - plan.progress.paidCount, 'rata non pagata', 'rate non pagate')} vengono eliminati.</p>
                  <p>${paid ? `I <strong>${paid}</strong> movimenti già registrati restano nell'elenco.` : 'Nessun movimento viene toccato.'}</p>`,
           buttons: [
-            { label: 'Elimina il piano', value: 'ok', kind: 'danger' },
+            { label: `Elimina il ${noun}`, value: 'ok', kind: 'danger' },
             { label: 'Annulla', value: null, kind: 'ghost' },
           ],
         });
         if (ok !== 'ok') return;
         try {
           await api.del(`/api/payments/${plan.id}`);
-          toast('Piano eliminato');
+          toast(fin ? 'Finanziamento eliminato' : 'Piano eliminato');
           reload();
         } catch (ex) {
           toast(ex.message, 'error');
@@ -842,5 +1014,5 @@ export function initPayments(ctx) {
     });
   }
 
-  return { openPlanMovements, viewDaPagare, refreshDue, checkOnOpen, openDuePopup, dueCardHtml, bindDueCard, fisseTabsHtml, bindFisseTabs, openPayModal };
+  return { openPlanMovements, viewDaPagare, viewFinanziamenti, refreshDue, checkOnOpen, openDuePopup, dueCardHtml, bindDueCard, fisseTabsHtml, bindFisseTabs, openPayModal };
 }

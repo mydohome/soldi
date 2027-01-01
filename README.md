@@ -51,6 +51,7 @@ Funziona da smartphone e da desktop (interfaccia responsive), gira interamente c
 | 🛡️ **Gestione operativa** | Strumenti in `ops/` (comando `soldi`): backup giornaliero con dump verificato, copia fuori macchina cifrata (restic), prova di ripristino automatica, aggiornamento con rollback e downgrade a snapshot precedente, sorveglianza con avvisi Telegram. Vedi **[docs/OPERATIONS.md](docs/OPERATIONS.md)**. |
 | ♻️ **Ripristino** | Comando singolo che ricarica i dati da un backup CSV. |
 | 🎨 **UI** | Design moderno, tema chiaro/scuro automatico, elementi grafici originali. |
+| 🛒 **Finanziamenti** | Terza scheda di Spese fisse: acquisti a rate con finanziaria, prezzo, anticipo, avanzamento, rate già pagate in precedenza e **addebito manuale o automatico**. |
 | 🧾 **Pagamenti programmati** | Scheda **«Da pagare»** in Spese fisse: bollettini a scadenza definita pagati a mano (es. 14 rate del condominio). Crei il piano con le rate (importo per rata o totale da dividere, cadenza mensile o altra, ogni rata correggibile) e premi **«Paga»**: si crea il movimento e avanza la barra. All'apertura dell'app un **pop-up** segnala le rate scadute o in scadenza oggi e sparisce quando registri il pagamento; badge sul menu e card in Dashboard. |
 | 📈 **Indicatori della dashboard** | Nella card «Andamento»: **media al giorno** con e senza spese fisse (con confronto sul mese scorso), **picco di spesa** (la spesa non fissa più alta e il giorno più caro), **stima di fine mese** (o risparmio del mese se è chiuso), linea tratteggiata della media delle uscite nel grafico e **peso delle spese fisse** sulle uscite. Quote percentuali nelle card per categoria e per conto. |
 | 📖 **Guida in-app** | In **Impostazioni → Guida**: come aggiungere movimenti e gestire categorie, conti e spese fisse, con screenshot delle schermate. |
@@ -275,7 +276,7 @@ In NPM: **Forward Hostname** `<IP_DEL_SERVER_SOLDI>`, **Forward Port** `3010`,
 | `BACKUP_ENABLED` | `true` | Abilita lo scheduler del backup automatico. |
 | `BACKUP_CRON` | `0 3 * * 0` | Quando eseguire il backup (domenica 03:00). |
 | `BACKUP_KEEP` | `8` | Quanti backup conservare prima di eliminare i più vecchi. |
-| `RECURRING_ENABLED` | `true` | Abilita la generazione automatica delle spese fisse. |
+| `RECURRING_ENABLED` | `true` | Abilita la generazione automatica delle spese fisse e degli addebiti automatici dei finanziamenti (che si registrano comunque anche aprendo l'app). |
 | `RECURRING_CRON` | `5 6 * * *` | Quando controllare le spese fisse dovute (+ sempre all'avvio). |
 | `SELF_UPDATE_ENABLED` | `false` | `true` = il pulsante **Aggiorna** in Impostazioni fa `git pull` + riavvio del container (senza rebuild). Le modifiche a `Dockerfile`, dipendenze o `docker-compose.yml` richiedono comunque `./scripts/update.sh`. |
 | `ADMIN_EMAIL` | — (vuota) | Email o nome utente dell'amministratore, l'unico che può controllare e applicare gli aggiornamenti dall'app (riguardano tutta l'installazione). Vuota = il primo utente creato (id più basso: `npm run user:list`). Se non corrisponde a nessun utente nessuno può aggiornare dall'app; resta `./scripts/update.sh`. Con un `docker-compose.yml` personalizzato aggiungi `ADMIN_EMAIL: ${ADMIN_EMAIL:-}` a `environment`. |
@@ -327,6 +328,14 @@ In NPM: **Forward Hostname** `<IP_DEL_SERVER_SOLDI>`, **Forward Port** `3010`,
   delle rate**: «Elimina e aggiorna le rate» fa risultare la rata non addebitata (il mese diventa una
   rata saltata) e sposta l'ultima rata di un mese; «Elimina soltanto il movimento» lascia la rata contata
   come addebitata. Per le regole a tempo indeterminato si elimina senza domande.
+- **Spese fisse → Finanziamenti** — acquisti a rate: nome, finanziaria, data di acquisto, prezzo, anticipo,
+  categoria, conto e ambito, più le rate (generate come in «Da pagare»). **Rate già pagate** indica quelle
+  saldate prima di usare Soldi: contano nell'avanzamento ma non creano movimenti. Prezzo e anticipo sono
+  informativi; la scheda mostra il costo totale e quanto supera il prezzo.
+  **Addebito manuale**: alla scadenza arriva l'avviso e premi «Paga». **Addebito automatico**: il
+  movimento si crea da solo il giorno della scadenza, per le rate da quando lo attivi (nessun arretrato).
+  Se la banca respinge l'addebito, elimina il movimento: la rata torna da pagare e non viene ricreata. Se
+  la stessa rata è anche tra le spese ricorrenti, tienila in un posto solo.
 - **Spese fisse → Da pagare** — pagamenti programmati: bollettini a scadenza definita che paghi tu a
   mano, senza addebito automatico (ad esempio le 14 rate dei lavori straordinari del condominio).
   **Nuovo piano**: nome, categoria, conto, ambito e rate, calcolate dal **totale da dividere** (il resto
@@ -753,7 +762,7 @@ Tutte sotto `/api`, JSON, autenticazione via cookie di sessione.
 | `GET`/`POST`/`PATCH`/`DELETE` | `/api/accounts` | Gestione conti |
 | `GET`/`POST`/`PATCH`/`DELETE` | `/api/recurring` | Gestione spese fisse (`cadence`: monthly\|yearly + `month`; `totalOccurrences` per la durata limitata, con `progress` = avanzamento a calendario, residuo e versato; `startMonth` (AAAA-MM) per l'inizio, `GET /api/recurring/:id/start-preview` per l'anteprima dello spostamento; `DELETE ?keepMovimenti=true` tiene i movimenti già generati) |
 | `POST` | `/api/recurring/run` | Genera subito i movimenti fissi dovuti |
-| `GET`/`POST`/`PATCH`/`DELETE` | `/api/payments` | Pagamenti programmati («Da pagare»): piani con le loro rate, ciascuna con `number`/`total`, `status` (paid\|overdue\|today\|upcoming) e `progress` del piano. `POST /generate` calcola le rate (anteprima), `PATCH /:id` accetta anche `installments` (l'elenco completo delle rate non pagate: con `id` aggiorna, senza `id` aggiunge, le non nominate si eliminano), `PATCH`/`DELETE /installments/:id` modificano o tolgono una rata non pagata, `POST /:id/installments` ne aggiunge una, `POST /:id/equalize` rende uguali quelle da pagare (`mode`: each\|total) |
+| `GET`/`POST`/`PATCH`/`DELETE` | `/api/payments` | «Da pagare» e «Finanziamenti» (`kind`: plan\|financing; per i finanziamenti anche `lender`, `price`, `downPayment`, `purchasedOn`, `autoDebit` e, in creazione, `paidCount`): piani con le loro rate, ciascuna con `number`/`total`, `status` (paid\|overdue\|today\|upcoming) e `progress` del piano. `POST /generate` calcola le rate (anteprima), `PATCH /:id` accetta anche `installments` (l'elenco completo delle rate non pagate: con `id` aggiorna, senza `id` aggiunge, le non nominate si eliminano), `PATCH`/`DELETE /installments/:id` modificano o tolgono una rata non pagata, `POST /:id/installments` ne aggiunge una, `POST /:id/equalize` rende uguali quelle da pagare (`mode`: each\|total) |
 | `GET`  | `/api/transactions?paymentPlanId=` | Solo i movimenti che saldano rate del piano; ogni movimento ha `paymentInstallmentId`, `paymentPlanId`, `paymentPlanName`, `paymentNumber`, `paymentTotal`. `POST`/`PATCH /api/transactions` accettano `installmentId` (null = scollega) |
 | `POST` | `/api/payments/installments/:id/pay` | Salda una rata: crea il movimento di spesa e lo collega (`occurredOn`, `amount`, `accountId`, `note` opzionali). Eliminando quel movimento la rata torna da pagare |
 | `GET`  | `/api/payments/due?days=7` | Rate da segnalare (`alert`: scadute o in scadenza oggi) e in arrivo nei prossimi giorni, con i conteggi; alimenta pop-up, badge e card |
