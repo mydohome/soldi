@@ -5,6 +5,10 @@
 
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const h = require('./helpers');
 
 before(async () => {
@@ -110,4 +114,50 @@ describe('ADMIN_EMAIL', () => {
       await server.stop();
     }
   });
+});
+
+// Un repository «origin» finto e il suo clone: il pull è vero, il progetto non viene toccato.
+function repoWithUpdate(changedFile) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soldi-upd-'));
+  const origin = path.join(dir, 'origin');
+  const clone = path.join(dir, 'clone');
+  const git = (cwd, ...args) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@test.local', '-c', 'commit.gpgsign=false', ...args], {
+      cwd,
+      stdio: 'ignore',
+    });
+  const commit = (file, content) => {
+    fs.writeFileSync(path.join(origin, file), content);
+    git(origin, 'add', file);
+    git(origin, 'commit', '-qm', file);
+  };
+  fs.mkdirSync(origin);
+  git(origin, 'init', '-q', '-b', 'main');
+  commit('README.md', 'uno');
+  git(dir, 'clone', '-q', origin, clone);
+  commit(changedFile, '{}');
+  return { dir, clone };
+}
+
+describe('aggiornamento dall’app', () => {
+  for (const [file, deps] of [
+    ['app.js', 'unchanged'],
+    ['package-lock.json', 'rebuild_needed'],
+  ]) {
+    it(`se cambia ${file} risponde deps=${deps}, senza installare nulla`, async () => {
+      await h.truncateAll();
+      const repo = repoWithUpdate(file);
+      const server = await h.startServer({ REPO_DIR: repo.clone, SELF_UPDATE_ENABLED: 'true' });
+      try {
+        const admin = await h.registerUser(server.base, 'upd');
+        const res = await admin.post('/api/settings/update');
+        assert.equal(res.status, 202, JSON.stringify(res.body));
+        assert.equal(res.body.updated, true);
+        assert.equal(res.body.deps, deps);
+      } finally {
+        await server.stop(); // dopo la risposta il server si chiude da sé
+        fs.rmSync(repo.dir, { recursive: true, force: true });
+      }
+    });
+  }
 });

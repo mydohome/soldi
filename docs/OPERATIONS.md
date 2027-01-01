@@ -443,8 +443,9 @@ le righe, `soldi cron remove` le toglie.
 ## Limiti noti
 
 * Il rollback dell'aggiornamento ripristina il **codice**, non il database (vedi [sopra](#aggiornamento-con-rollback)).
-* Il pulsante «Aggiorna» dell'app non installa nuove dipendenze (il suo `npm ci` usa il `package.json`
-  dell'immagine): le versioni che cambiano `package.json` richiedono `soldi update`.
+* Il pulsante «Aggiorna» dell'app non installa nuove dipendenze (stanno nell'immagine): le versioni che
+  cambiano `package.json` richiedono `soldi update`, e l'app lo segnala.
+* L'immagine non contiene npm: dentro il container funziona solo `npm run <script>` (vedi `docker/npm`).
 * Il backup applicativo e il dump sono **per tutta l'installazione**: un utente non può ripristinare da
   Impostazioni il backup globale (solo i propri backup personali).
 * `durationMs` dei file di stato ha risoluzione di un secondo.

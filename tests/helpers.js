@@ -89,8 +89,11 @@ async function startServer(extraEnv = {}) {
     log: () => log,
     async stop() {
       child.removeAllListeners('exit');
-      child.kill('SIGTERM');
-      await new Promise((r) => child.once('exit', r));
+      // può essere già uscito da sé (aggiornamento dall'app): in quel caso non si aspetta nulla
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill('SIGTERM');
+        await new Promise((r) => child.once('exit', r));
+      }
       fs.rmSync(backupDir, { recursive: true, force: true });
     },
   };

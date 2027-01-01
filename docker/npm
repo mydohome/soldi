@@ -1,0 +1,43 @@
+#!/bin/sh
+# Sostituto di npm dentro l'immagine (vedi Dockerfile): npm non c'è, per non portarsi dietro le
+# vulnerabilità delle librerie che incorpora. Resta solo «npm run <script>», usato da ./soldi, dagli
+# script di ops/ e dai comandi della documentazione: esegue il comando scritto in package.json.
+# Non si usa «node --run» perché riduce ogni errore a 1, e diag distingue 1 (errori) da 2 (avvisi).
+set -eu
+
+only_run() {
+  echo "npm non è incluso nell'immagine di Soldi: c'è solo «npm run <script> [-- argomenti]»." >&2
+  echo "Le dipendenze si aggiornano ricostruendo l'immagine (./soldi update)." >&2
+  exit 1
+}
+
+[ "${1:-}" = run ] || only_run
+shift
+
+script=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --silent | -s) shift ;; # qui non si stampano intestazioni
+    --) shift; break ;;
+    -*) only_run ;;
+    *)
+      [ -z "$script" ] || break # argomenti dello script scritti senza «--»
+      script="$1"
+      shift
+      ;;
+  esac
+done
+[ -n "$script" ] || only_run
+
+# come npm: package.json si cerca anche nelle cartelle superiori
+while [ ! -f package.json ] && [ "$PWD" != / ]; do cd ..; done
+line="$(node -e '
+  const { scripts = {} } = require(process.cwd() + "/package.json");
+  if (!Object.hasOwn(scripts, process.argv[1])) process.exit(1);
+  console.log(scripts[process.argv[1]]);
+' "$script")" || {
+  echo "npm: script «$script» non trovato in package.json." >&2
+  exit 1
+}
+
+exec sh -c "$line \"\$@\"" "$script" "$@"
