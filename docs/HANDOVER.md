@@ -1,8 +1,8 @@
 # Soldi — passaggio di consegne per riprendere lo sviluppo
 
 Scopo: ripartire in una nuova chat **senza rileggere tutto il repository**. Questo file dice che cosa
-esiste, come si lavora, dove sta ogni cosa e che cosa resta da fare. Aggiornato al 2026-11-01
-(`main` include le PR fino alla #71; nessuna PR di funzionalità aperta).
+esiste, come si lavora, dove sta ogni cosa e che cosa resta da fare. Aggiornato al 2027-01-01
+(`main` include le PR fino alla #80; lo stato delle PR aperte è al §8).
 
 **Regola per risparmiare token:** leggi questo file, poi apri **solo** i file della funzione che tocchi
 (mappa al §4). Non leggere per intero `README.md` (~45 KB), `docs/OPERATIONS.md` o
@@ -41,6 +41,11 @@ senza sottocartella `app/`), HTTP semplice sulla rete di casa, sviluppo su macOS
    `gh pr merge N --squash --delete-branch`, `git checkout main && git pull`, verificare lo stato.
 7. Dopo l'unione, dire cosa fare sul server (di solito solo `./soldi update`).
 
+**Dal cloud** (claude.ai/code o scheda Code dell'app Claude): stesso flusso, partendo da questo file. Le
+sessioni non hanno la memoria né i database del Mac (§3 vale solo lì). Se non si possono eseguire i test di
+integrazione o provare l'interfaccia, dirlo nella PR e affidarsi ai controlli di GitHub. Il repository è
+**pubblico**: niente indirizzi, nomi utente o altri dati della rete di casa nei file.
+
 Regole: non toccare cose fuori richiesta; un cambiamento rischioso = PR separata; se un controllo è rosso
 per cause esterne, dirlo e proporre il rimedio invece di forzare; mai segreti nei log/argomenti/commit.
 
@@ -70,7 +75,7 @@ per cause esterne, dirlo e proporre il rimedio invece di forzare; mai segreti ne
 | Movimenti | `src/routes/transactions.js` (collegamento a rate con `installmentId`), `src/transactions/{filters,suggest}.js` |
 | Spese fisse | `src/routes/recurring.js`, `src/recurring/{schedule,generate,rates,scheduler}.js` |
 | Pagamenti programmati | `src/routes/payments.js`, `src/payments/schedule.js`, `public/js/payments.js` |
-| Dashboard / indicatori | `src/routes/summary.js` (`monthInsights`), `public/js/app.js` (`viewDashboard`, `insightTiles`, `fixedShareBlock`), `public/js/charts.js` |
+| Dashboard / indicatori | `src/routes/summary.js` (`monthInsights`, andamento di 12 mesi), `public/js/app.js` (`viewDashboard`, `insightTilesClassic`, `insightTilesFlash`, `fixedShareBlock`, `trendRowsHtml`, `openTrendModal`), `public/js/charts.js` (`monthBars`, `bars`, `fmtEur`, `fmtEur0`, `fmtK`) |
 | Previsioni, risparmio | `src/routes/{planned,savings}.js`, `src/summary/savings.js` |
 | Esportazione | `src/routes/export.js` (exceljs a flusso, limite 50.000 righe) |
 | Backup / ripristino | `src/backup/*` (`tables.js` elenca le tabelle: **aggiungere qui ogni nuova tabella**), `restore-user.js` rimappa gli id |
@@ -100,6 +105,15 @@ per cause esterne, dirlo e proporre il rimedio invece di forzare; mai segreti ne
   senza id = nuova, non nominate = eliminate), tutto in una transazione.
 - **Indicatori dashboard** (`insights` in `/api/summary/overview`): picchi **escludendo le spese fisse**;
   stima di fine mese dal 5° giorno; media dei mesi nel grafico solo sui mesi con movimenti.
+- **Grafica (scelte dell'utente):** la revisione delle #74/#75 (neutri, un solo accento) è stata annullata
+  con la #77 perché non piaceva. Non riproporla; per cambi di aspetto proporre prima le alternative.
+- **Due dashboard**, G-Flash (predefinita) e Classic, scelte in Impostazioni (`soldi_dash_ui` in
+  localStorage): una modifica alla dashboard va provata in entrambe.
+- **Cifre:** migliaia sempre separate; riepilogo in alto senza centesimi (`fmtEur0`), dettagli con i
+  centesimi; nei grafici a colonne k€ (`fmtK`).
+- **Andamento:** in vista Mese la card mostra gli ultimi 3 mesi a righe (entrate, uscite, saldo) e il pop-up
+  3/6/12 mesi a colonne sottili (predefinito 6); in Giorno e Settimana resta il grafico a 30 giorni.
+- **Da pagare:** l'avanzamento è a tacche, una per rata.
 - **Sicurezza di sessione**: JWT HS256 (7 giorni, nessuna revoca), cookie `sameSite=lax`; in produzione
   l'app **non parte** con `JWT_SECRET` mancante, corto o di esempio.
 - Nessun framework, nessun build lato client, query SQL sempre parametrizzate, `escapeHtml` su ogni dato
@@ -143,11 +157,19 @@ Da fare (non urgente, in ordine di valore):
 
 ## 8. Backlog e PR aperte
 
-- Ultima funzione unita: #71 (dashboard, «Spese per categoria» con elenco breve + voce «Altre» cliccabile).
-- Dependabot, da valutare una per una (non unire alla cieca): #63 `node` 24→26, #53 `postgres` 16→18
+- Ultima funzione unita: #80 (dashboard, Andamento a righe nella card e colonne nel pop-up).
+- Aperta: #82, sicurezza dell'immagine (la scansione settimanale è rossa da dicembre). Da unire solo su
+  richiesta, poi `./soldi update`.
+- Dependabot, da valutare una per una (non unire alla cieca): #73 `postgres` 16→19
   (**cambio di versione maggiore del database: richiede dump/ripristino, non basta riavviare**),
-  #57 `csv-parse` 7 e #59 `node-cron` 4 (cambi maggiori), #55 `helmet` 8, #70 `dotenv` 18, #56
-  `csv-stringify`, #62 `actions/setup-node`. #29 è una vecchia PR di README.
+  #63 `node` 24→26, #57 `csv-parse` 7 e #59 `node-cron` 4 (cambi maggiori), #55 `helmet` 8, #70 `dotenv` 18,
+  #56 `csv-stringify`, #81 `actions/setup-node`. #29 è una vecchia PR di README.
+- **Finanziamenti in «Da pagare»** (discusso, non ancora richiesto): finanziaria, prezzo, anticipo e data di
+  acquisto sul piano; scelta tra **addebito manuale** (come oggi) e **automatico** (alla scadenza si crea il
+  movimento e la rata risulta pagata, senza arretrati prima dell'attivazione; se si elimina il movimento non
+  va ricreato); calendario iPhone a cui iscriversi. Esiste un'app derivata, «Soldi Rate» (repository
+  separato e privato), da cui riusare calendario e resoconto.
+- Widget iPhone (solo un'idea): Scriptable con un token di sola lettura e un'API dedicata.
 - Idee emerse e non fatte: barra «Personale vs Casa» quando Casa è 0 (oggi resta una barra di un solo colore);
   rate non pagate nelle **Previsioni** (seconda fase dei pagamenti programmati); notifiche push iPhone
   (richiede HTTPS, service worker, chiavi VAPID: oggi l'avviso esiste solo con l'app aperta); modifica «a
@@ -169,9 +191,9 @@ Da fare (non urgente, in ordine di valore):
 
 ## 10. Memoria dell'assistente
 
-Esiste un file di memoria con la cronologia dettagliata (`soldi-project.md`, ~29 KB) nella cartella di memoria di
-Claude Code per questo progetto: **non leggerlo per intero**, usa `grep` per una PR o una decisione precisa.
-Questo documento è la versione sintetica e prevale in caso di dubbio.
+Sul Mac esiste un file di memoria con la cronologia dettagliata (`soldi-project.md`, ~29 KB): **non leggerlo
+per intero**, usa `grep`. Nelle sessioni dal cloud non c'è: ciò che va ricordato si scrive in questo file,
+che prevale comunque in caso di dubbio.
 
 ## 11. Messaggio per ripartire in una nuova chat
 
