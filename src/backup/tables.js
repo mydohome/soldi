@@ -56,7 +56,10 @@ module.exports = [
   },
   {
     name: 'payment_plans',
-    columns: ['id', 'user_id', 'name', 'category_id', 'account_id', 'scope', 'note', 'created_at'],
+    columns: [
+      'id', 'user_id', 'name', 'category_id', 'account_id', 'scope', 'note', 'created_at',
+      'kind', 'lender', 'price_cents', 'down_payment_cents', 'purchased_on', 'auto_debit_from', 'prior_count', 'prior_cents',
+    ],
   },
   {
     name: 'transactions',
@@ -77,7 +80,7 @@ module.exports = [
   {
     // Dopo transactions e payment_plans: le rate puntano a entrambi.
     name: 'payment_installments',
-    columns: ['id', 'plan_id', 'user_id', 'due_on', 'amount_cents', 'transaction_id', 'created_at'],
+    columns: ['id', 'plan_id', 'user_id', 'due_on', 'amount_cents', 'transaction_id', 'created_at', 'auto_skip'],
   },
   {
     name: 'savings_settings',

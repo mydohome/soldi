@@ -8,6 +8,7 @@ const { requireAuth } = require('../auth/middleware');
 const { handler, httpError, isoDate, patchOf } = require('../http/validate');
 const { assertCategory } = require('../http/category-check');
 const { todayKey, generateInstallments, splitAmount, installmentStatus } = require('../payments/schedule');
+const { settleAutoDebits } = require('../payments/autodebit');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -27,8 +28,23 @@ const planShape = z.object({
   accountId: z.coerce.number().int().positive().nullable().optional(),
   scope: z.enum(['personal', 'home']).default('personal'),
   note: z.string().trim().max(280).default(''),
+  // Solo per i finanziamenti.
+  lender: z.string().trim().max(80).default(''),
+  price: amountField.nullable().optional(),
+  downPayment: z.coerce.number().min(0).max(1_000_000_000).default(0),
+  purchasedOn: isoDate.nullable().optional(),
+  autoDebit: z.boolean().default(false),
 });
+const FINANCING_ONLY = ['lender', 'price', 'downPayment', 'purchasedOn', 'autoDebit', 'paidCount'];
+function assertFinancing(kind, body) {
+  if (kind !== 'financing' && FINANCING_ONLY.some((k) => body?.[k])) {
+    throw httpError(400, 'not_financing', 'Questi dati valgono solo per i finanziamenti');
+  }
+}
 const createInput = planShape.extend({
+  kind: z.enum(['plan', 'financing']).default('plan'),
+  // Rate (le prime per scadenza) già pagate prima di usare Soldi: contano nell'avanzamento, senza movimento.
+  paidCount: z.coerce.number().int().min(0).max(MAX_INSTALLMENTS).default(0),
   installments: z.array(installmentInput).min(1, 'Serve almeno una rata').max(MAX_INSTALLMENTS, `Al massimo ${MAX_INSTALLMENTS} rate`),
 });
 const generateInput = z.object({
@@ -57,10 +73,12 @@ async function assertAccount(userId, id) {
 const INSTALLMENTS_SQL = `
   SELECT * FROM (
     SELECT i.id, i.plan_id, i.due_on, i.amount_cents, i.transaction_id,
-           ROW_NUMBER() OVER (PARTITION BY i.plan_id ORDER BY i.due_on, i.id)::int AS number,
-           COUNT(*)     OVER (PARTITION BY i.plan_id)::int AS total,
-           t.occurred_on AS paid_on, t.amount_cents AS paid_cents
+           ROW_NUMBER() OVER (PARTITION BY i.plan_id ORDER BY i.due_on, i.id)::int + pl.prior_count AS number,
+           COUNT(*)     OVER (PARTITION BY i.plan_id)::int + pl.prior_count AS total,
+           t.occurred_on AS paid_on, t.amount_cents AS paid_cents, pl.kind,
+           COALESCE(t.id IS NULL AND NOT i.auto_skip AND i.due_on >= pl.auto_debit_from, false) AS auto_debit
     FROM payment_installments i
+    JOIN payment_plans pl ON pl.id = i.plan_id
     LEFT JOIN transactions t ON t.id = i.transaction_id
     WHERE i.user_id = $1
   ) x`;
@@ -79,29 +97,37 @@ function shapeInstallment(row, today) {
     transactionId: row.transaction_id,
     paidOn: paid ? row.paid_on : null,
     paidAmount: paid ? euros(row.paid_cents) : null,
+    kind: row.kind,
+    // La registrerà Soldi da solo alla scadenza.
+    autoDebit: row.auto_debit,
     status: st.status,
     daysOverdue: st.daysOverdue,
     daysToDue: st.daysToDue,
   };
 }
 
-/** Avanzamento di un piano dalle sue rate già in forma shape (in centesimi per non sommare float). */
-function progressOf(insts) {
-  const total = insts.length;
+/**
+ * Avanzamento di un piano dalle sue rate già in forma shape (in centesimi per non sommare float).
+ * `prior` = rate pagate prima di usare Soldi: contano come pagate ma non hanno righe né movimenti.
+ */
+function progressOf(insts, prior = { count: 0, cents: 0 }) {
+  const total = insts.length + prior.count;
   const paidList = insts.filter((i) => i.paid);
+  const paidCount = paidList.length + prior.count;
   const cents = (e) => Math.round(e * 100);
-  const paidCents = paidList.reduce((s, i) => s + cents(i.paidAmount), 0);
-  const totalCents = insts.reduce((s, i) => s + cents(i.paid ? i.paidAmount : i.amount), 0);
+  const paidCents = paidList.reduce((s, i) => s + cents(i.paidAmount), prior.cents);
+  const totalCents = insts.reduce((s, i) => s + cents(i.paid ? i.paidAmount : i.amount), prior.cents);
   const next = insts.find((i) => !i.paid) || null;
   return {
     total,
-    paidCount: paidList.length,
-    percent: total ? Math.round((paidList.length / total) * 100) : 0,
+    paidCount,
+    linkedCount: paidList.length,
+    percent: total ? Math.round((paidCount / total) * 100) : 0,
     paidAmount: euros(paidCents),
     remainingAmount: euros(totalCents - paidCents),
     totalAmount: euros(totalCents),
     overdueCount: insts.filter((i) => i.status === 'overdue').length,
-    completed: total > 0 && paidList.length === total,
+    completed: total > 0 && paidCount === total,
     next: next && { id: next.id, number: next.number, dueOn: next.dueOn, amount: next.amount, status: next.status },
   };
 }
@@ -113,6 +139,12 @@ const SELECT_PLAN = `
   LEFT JOIN accounts   a ON a.id = p.account_id`;
 
 function shapePlan(row, insts) {
+  const progress = progressOf(insts, { count: row.prior_count, cents: Number(row.prior_cents) });
+  const price = row.price_cents == null ? null : euros(row.price_cents);
+  const downPayment = euros(row.down_payment_cents);
+  // Quanto si paga in tutto e quanto il finanziamento costa oltre il prezzo (se il prezzo è noto).
+  const totalCost = euros(Number(row.down_payment_cents) + toCents(progress.totalAmount));
+  const extraCost = price == null ? null : euros(toCents(totalCost) - Number(row.price_cents));
   return {
     id: row.id,
     name: row.name,
@@ -123,8 +155,18 @@ function shapePlan(row, insts) {
     accountName: row.account_name,
     scope: row.scope,
     note: row.note,
+    kind: row.kind,
+    lender: row.lender,
+    price,
+    downPayment,
+    purchasedOn: row.purchased_on,
+    autoDebit: row.auto_debit_from != null,
+    priorCount: row.prior_count,
+    priorAmount: euros(row.prior_cents),
+    totalCost,
+    extraCost,
     installments: insts,
-    progress: progressOf(insts),
+    progress,
   };
 }
 
@@ -149,6 +191,7 @@ router.get(
   '/',
   handler(async (req, res) => {
     const today = todayKey();
+    await settleAutoDebits(req.user.id, today);
     res.json({ today, plans: sortPlans(await loadPlans(req.user.id, today)) });
   })
 );
@@ -160,6 +203,7 @@ router.get(
   handler(async (req, res) => {
     const days = z.coerce.number().int().min(0).max(60).default(7).parse(req.query.days ?? 7);
     const today = todayKey();
+    await settleAutoDebits(req.user.id, today);
     const rows = await query(
       `SELECT y.*, p.name AS plan_name, p.scope AS plan_scope, p.account_id AS plan_account_id, a.name AS plan_account_name,
               c.color AS category_color
@@ -213,24 +257,39 @@ router.post(
   '/',
   handler(async (req, res) => {
     const input = createInput.parse(req.body);
+    assertFinancing(input.kind, input);
+    if (input.paidCount >= input.installments.length) {
+      throw httpError(400, 'nothing_to_pay', 'Deve restare almeno una rata da pagare');
+    }
+    const sorted = [...input.installments].sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+    const prior = sorted.slice(0, input.paidCount);
+    const open = sorted.slice(input.paidCount);
+    const today = todayKey();
     await assertCategory(req.user.id, input.categoryId ?? null, 'expense');
     await assertAccount(req.user.id, input.accountId ?? null);
 
     const planId = await withTransaction(async (client) => {
       const ins = await client.query(
-        `INSERT INTO payment_plans (user_id, name, category_id, account_id, scope, note)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-        [req.user.id, input.name, input.categoryId ?? null, input.accountId ?? null, input.scope, input.note]
+        `INSERT INTO payment_plans (user_id, name, category_id, account_id, scope, note, kind, lender,
+                                    price_cents, down_payment_cents, purchased_on, auto_debit_from, prior_count, prior_cents)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
+        [
+          req.user.id, input.name, input.categoryId ?? null, input.accountId ?? null, input.scope, input.note,
+          input.kind, input.lender, input.price != null ? toCents(input.price) : null, toCents(input.downPayment),
+          input.purchasedOn ?? null, input.autoDebit ? today : null,
+          prior.length, prior.reduce((s, i) => s + toCents(i.amount), 0),
+        ]
       );
       const id = ins.rows[0].id;
       await client.query(
         `INSERT INTO payment_installments (plan_id, user_id, due_on, amount_cents)
          SELECT $1, $2, d, a FROM unnest($3::date[], $4::bigint[]) AS t(d, a)`,
-        [id, req.user.id, input.installments.map((i) => i.dueOn), input.installments.map((i) => toCents(i.amount))]
+        [id, req.user.id, open.map((i) => i.dueOn), open.map((i) => toCents(i.amount))]
       );
       return id;
     });
-    const [plan] = await loadPlans(req.user.id, todayKey(), planId);
+    await settleAutoDebits(req.user.id, today); // con l'addebito automatico, una rata in scadenza oggi parte subito
+    const [plan] = await loadPlans(req.user.id, today, planId);
     res.status(201).json({ plan });
   })
 );
@@ -336,8 +395,9 @@ router.patch(
     const id = idParam(req.params.id);
     const patch = patchInput.parse(req.body);
     if (Object.keys(patch).length === 0) throw httpError(400, 'empty_patch', 'Nessun campo da aggiornare');
-    const cur = await query('SELECT category_id FROM payment_plans WHERE id = $1 AND user_id = $2', [id, req.user.id]);
+    const cur = await query('SELECT category_id, kind FROM payment_plans WHERE id = $1 AND user_id = $2', [id, req.user.id]);
     if (cur.rowCount === 0) throw httpError(404, 'not_found', 'Piano non trovato');
+    assertFinancing(cur.rows[0].kind, patch);
     if ('categoryId' in patch && String(patch.categoryId ?? '') !== String(cur.rows[0].category_id ?? '')) {
       await assertCategory(req.user.id, patch.categoryId ?? null, 'expense');
     }
@@ -345,12 +405,30 @@ router.patch(
 
     const sets = [];
     const vals = [id, req.user.id];
-    const col = { name: 'name', categoryId: 'category_id', accountId: 'account_id', scope: 'scope', note: 'note' };
+    const col = {
+      name: 'name', categoryId: 'category_id', accountId: 'account_id', scope: 'scope', note: 'note',
+      lender: 'lender', purchasedOn: 'purchased_on',
+    };
     for (const [k, c] of Object.entries(col)) {
       if (k in patch) {
-        vals.push(patch[k] ?? (k === 'note' ? '' : null));
+        vals.push(patch[k] ?? (k === 'note' || k === 'lender' ? '' : null));
         sets.push(`${c} = $${vals.length}`);
       }
+    }
+    if ('price' in patch) {
+      vals.push(patch.price != null ? toCents(patch.price) : null);
+      sets.push(`price_cents = $${vals.length}`);
+    }
+    if ('downPayment' in patch) {
+      vals.push(toCents(patch.downPayment));
+      sets.push(`down_payment_cents = $${vals.length}`);
+    }
+    // Attivando l'addebito automatico si parte da oggi (nessun arretrato); se era già attivo resta com'è.
+    if ('autoDebit' in patch) {
+      if (patch.autoDebit) {
+        vals.push(todayKey());
+        sets.push(`auto_debit_from = COALESCE(auto_debit_from, $${vals.length}::date)`);
+      } else sets.push('auto_debit_from = NULL');
     }
 
     await withTransaction(async (client) => {
@@ -391,6 +469,7 @@ router.patch(
         );
       }
     });
+    await settleAutoDebits(req.user.id);
     const [plan] = await loadPlans(req.user.id, todayKey(), id);
     res.json({ plan });
   })

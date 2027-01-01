@@ -2,9 +2,10 @@
 
 const cron = require('node-cron');
 const { generateDue } = require('./generate');
+const { settleAutoDebits } = require('../payments/autodebit');
 
 /**
- * Generate the movimenti owed by active recurring rules.
+ * Generate the movimenti owed by active recurring rules and by financing with automatic debit.
  * Runs once at boot (catch-up after downtime) and then daily.
  * Override the schedule with RECURRING_CRON, disable with RECURRING_ENABLED=false.
  */
@@ -22,6 +23,12 @@ function startRecurringScheduler() {
       }
     } catch (err) {
       console.error(`[recurring] ${reason} failed`, err);
+    }
+    try {
+      const debits = await settleAutoDebits();
+      if (debits > 0) console.log(`[recurring] ${reason}: ${debits} addebiti automatici registrati`);
+    } catch (err) {
+      console.error(`[recurring] ${reason}: addebiti automatici non riusciti`, err);
     }
   };
 

@@ -238,7 +238,7 @@ const payments = initPayments({
   state, api, h, modal, toast, choiceModal, escapeHtml, fmtEur, icons, scopeBadge, catField, wireQuickCat, today, emptyState,
   txRow, bindTxRows, openTxModal,
   refreshView: () => renderView(),
-  // Apre Spese fisse sulla scheda indicata ('ricorrenti' | 'pagare').
+  // Apre Spese fisse sulla scheda indicata ('ricorrenti' | 'pagare' | 'finanziamenti').
   goToFisse: (tab) => {
     state.fisseTab = tab;
     if (location.hash === '#/fisse') renderView();
@@ -1313,6 +1313,7 @@ async function viewCategorie(main) {
 /* ------------------------------------------------------------------ spese fisse */
 async function viewSpeseFisse(main) {
   if (state.fisseTab === 'pagare') return payments.viewDaPagare(main);
+  if (state.fisseTab === 'finanziamenti') return payments.viewFinanziamenti(main);
   const [{ rules }, { categories }, { accounts }] = await Promise.all([
     api.recurring(),
     api.categories(),
@@ -1424,7 +1425,7 @@ async function viewSpeseFisse(main) {
         ${
           rules.length
             ? rules.map(ruleRow).join('')
-            : emptyState('Nessuna spesa fissa. Aggiungi mutuo, finanziamento, abbonamento…')
+            : emptyState('Nessuna spesa fissa. Aggiungi mutuo, affitto, abbonamento…')
         }
       </div>
       <p class="muted" style="font-size:.82rem;margin-top:10px">
@@ -2391,7 +2392,7 @@ const GUIDE_STEPS = [
   },
   {
     title: 'Gestire le spese fisse',
-    body: `In «Spese fisse» crei regole ricorrenti (affitto, abbonamenti, stipendio…) che generano automaticamente un movimento ogni mese, o una volta l'anno, il giorno indicato. Ogni regola ha una data di inizio (se è nel passato, i movimenti arretrati si creano subito: cambiandola, i movimenti già generati si spostano con la data finale) e puoi limitarla a un numero di rate. Disattivando una regola smette di generare movimenti senza cancellare lo storico; i movimenti che genera hanno il badge «fissa». Se ne elimini uno, l'app ti chiede se aggiornare lo stato delle rate.<br><br>Nella scheda <strong>«Da pagare»</strong> di Spese fisse registri invece i bollettini che paghi tu a mano, come le rate del condominio: crei un piano con le rate e le scadenze (puoi correggerle una per una), e quando paghi premi «Paga» per creare il movimento e vedere l'avanzamento. Puoi anche registrare un movimento normale e scegliere il «Piano di pagamento» (e la rata) nel modulo: la descrizione si compila da sola, ad esempio «Lavori extra 2026 3 di 14». Toccando un piano vedi tutti i movimenti collegati, che puoi modificare o eliminare: il piano si aggiorna di conseguenza. Se all'apertura dell'app ci sono rate scadute o in scadenza oggi compare un avviso, che sparisce quando registri il pagamento; sul menu c'è anche un badge col numero di rate da pagare.`,
+    body: `In «Spese fisse» crei regole ricorrenti (affitto, abbonamenti, stipendio…) che generano automaticamente un movimento ogni mese, o una volta l'anno, il giorno indicato. Ogni regola ha una data di inizio (se è nel passato, i movimenti arretrati si creano subito: cambiandola, i movimenti già generati si spostano con la data finale) e puoi limitarla a un numero di rate. Disattivando una regola smette di generare movimenti senza cancellare lo storico; i movimenti che genera hanno il badge «fissa». Se ne elimini uno, l'app ti chiede se aggiornare lo stato delle rate.<br><br>Nella scheda <strong>«Da pagare»</strong> di Spese fisse registri invece i bollettini che paghi tu a mano, come le rate del condominio: crei un piano con le rate e le scadenze (puoi correggerle una per una), e quando paghi premi «Paga» per creare il movimento e vedere l'avanzamento. Puoi anche registrare un movimento normale e scegliere il «Piano di pagamento» (e la rata) nel modulo: la descrizione si compila da sola, ad esempio «Lavori extra 2026 3 di 14». Toccando un piano vedi tutti i movimenti collegati, che puoi modificare o eliminare: il piano si aggiorna di conseguenza. Se all'apertura dell'app ci sono rate scadute o in scadenza oggi compare un avviso, che sparisce quando registri il pagamento; sul menu c'è anche un badge col numero di rate da pagare.<br><br>Nella scheda <strong>«Finanziamenti»</strong> registri gli acquisti a rate, con finanziaria, prezzo, anticipo e le rate già pagate prima di usare l'app. Ogni finanziamento ha l'<strong>addebito manuale</strong> (premi «Paga») oppure <strong>automatico</strong>: il movimento si crea da solo il giorno della scadenza, per le rate da quando lo attivi. Se la banca respinge un addebito, elimina il movimento: la rata torna da pagare e non viene ricreata.`,
     shots: [
       { src: '/img/guide/spese-fisse.png', alt: 'Elenco delle spese fisse configurate' },
       { src: '/img/guide/nuova-spesa-fissa.png', alt: 'Form per creare una nuova spesa fissa' },

@@ -74,7 +74,7 @@ per cause esterne, dirlo e proporre il rimedio invece di forzare; mai segreti ne
 | Validazione | `src/http/validate.js` (`handler`, `httpError`, `isoDate`, **`patchOf`**) |
 | Movimenti | `src/routes/transactions.js` (collegamento a rate con `installmentId`), `src/transactions/{filters,suggest}.js` |
 | Spese fisse | `src/routes/recurring.js`, `src/recurring/{schedule,generate,rates,scheduler}.js` |
-| Pagamenti programmati | `src/routes/payments.js`, `src/payments/schedule.js`, `public/js/payments.js` |
+| Pagamenti programmati e finanziamenti | `src/routes/payments.js`, `src/payments/{schedule,autodebit}.js`, `public/js/payments.js` |
 | Dashboard / indicatori | `src/routes/summary.js` (`monthInsights`, andamento di 12 mesi), `public/js/app.js` (`viewDashboard`, `insightTilesClassic`, `insightTilesFlash`, `fixedShareBlock`, `trendRowsHtml`, `openTrendModal`), `public/js/charts.js` (`monthBars`, `bars`, `fmtEur`, `fmtEur0`, `fmtK`) |
 | Previsioni, risparmio | `src/routes/{planned,savings}.js`, `src/summary/savings.js` |
 | Esportazione | `src/routes/export.js` (exceljs a flusso, limite 50.000 righe) |
@@ -103,6 +103,12 @@ per cause esterne, dirlo e proporre il rimedio invece di forzare; mai segreti ne
   Pop-up all'apertura (una volta per sessione), badge su «Spese fisse», card in Dashboard.
   `PATCH /api/payments/:id` con `installments` = elenco completo delle rate non pagate (id = aggiorna,
   senza id = nuova, non nominate = eliminate), tutto in una transazione.
+- **Finanziamenti** (terza scheda di Spese fisse): stesse tabelle di «Da pagare» con `kind='financing'`.
+  Le rate pagate prima di Soldi sono solo `prior_count`/`prior_cents` sul piano (numerazione e avanzamento
+  le sommano), così «pagata = ha un movimento» resta vero. Addebito automatico: `auto_debit_from` è il
+  giorno di attivazione (nessun arretrato); `src/payments/autodebit.js` crea i movimenti alle letture di
+  `/api/payments` e dallo scheduler. Un trigger mette `auto_skip` alla rata che perde il movimento (non va
+  riaddebitata); sulle rate non ancora scadute viene azzerato.
 - **Indicatori dashboard** (`insights` in `/api/summary/overview`): picchi **escludendo le spese fisse**;
   stima di fine mese dal 5° giorno; media dei mesi nel grafico solo sui mesi con movimenti.
 - **Grafica (scelte dell'utente):** la revisione delle #74/#75 (neutri, un solo accento) è stata annullata
@@ -166,11 +172,9 @@ Da fare (non urgente, in ordine di valore):
   (**cambio di versione maggiore del database: richiede dump/ripristino, non basta riavviare**),
   #63 `node` 24→26, #57 `csv-parse` 7 e #59 `node-cron` 4 (cambi maggiori), #55 `helmet` 8, #70 `dotenv` 18,
   #56 `csv-stringify`, #81 `actions/setup-node`. #29 è una vecchia PR di README.
-- **Finanziamenti** (discusso, implementazione non ancora richiesta): **terza scheda di «Spese fisse»**, dopo
-  Ricorrenti e Da pagare (scelta dell'utente). Finanziaria, prezzo, anticipo e data di acquisto; scelta tra **addebito manuale** (come oggi) e **automatico** (alla scadenza si crea il
-  movimento e la rata risulta pagata, senza arretrati prima dell'attivazione; se si elimina il movimento non
-  va ricreato); calendario iPhone a cui iscriversi. Esiste un'app derivata, «Soldi Rate» (repository
-  separato e privato), da cui riusare calendario e resoconto.
+- **Finanziamenti, possibili seguiti** (non richiesti): calendario iPhone a cui iscriversi e resoconto
+  esportabile (si possono riusare da «Soldi Rate», app derivata in un repository separato e privato);
+  correzione del numero di «rate già pagate» dopo la creazione (oggi si elimina e si ricrea).
 - Widget iPhone (solo un'idea): Scriptable con un token di sola lettura e un'API dedicata.
 - Idee emerse e non fatte: barra «Personale vs Casa» quando Casa è 0 (oggi resta una barra di un solo colore);
   rate non pagate nelle **Previsioni** (seconda fase dei pagamenti programmati); notifiche push iPhone
